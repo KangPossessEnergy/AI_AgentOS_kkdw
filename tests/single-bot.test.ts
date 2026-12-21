@@ -1,17 +1,22 @@
-/** 离线模拟飞书事件，不使用真实凭据、Codex 或任何群聊接口。 */
-import { test } from 'node:test';
+/**
+ * 离线模拟飞书事件，不使用真实凭据、Codex 或任何群聊接口。
+ * @author Codex
+ * @date 2026-12-21
+ */
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import assert from 'node:assert/strict';
+import { test, type TestContext } from 'node:test';
 import { setImmediate } from 'node:timers/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 
-import { SessionManager } from '../src/core/session-manager.js';
-import { parseMentions } from '../src/im/message-parser.js';
-import { extractMessageText, type IncomingMessage } from '../src/im/lark.js';
-import {
-  createSingleBotHandler,
-  WorkspaceCodexAdapter,
-} from '../src/app/single-bot.js';
-import type { BotConfig } from '../src/core/bot-registry.js';
 import type { RunCliOptions } from '../src/cli/runner.js';
+import type { BotConfig } from '../src/core/bot-registry.js';
+import { parseMentions } from '../src/im/message-parser.js';
+import { SessionManager } from '../src/core/session-manager.js';
+import { extractMessageText, type IncomingMessage } from '../src/im/lark.js';
+import { BotActivity, type ActivitySnapshot } from '../src/core/bot-activity.js';
+import { createSingleBotHandler, WorkspaceCodexAdapter } from '../src/app/single-bot.js';
 
 const config: BotConfig = {
   id: 'developer1',
@@ -44,7 +49,8 @@ const first: IncomingMessage = {
   text: extractMessageText('text', rawContent),
 };
 
-function setup() {
+// 事件处理使用真实会话管理和参数解析，仅替换飞书请求及 Codex 执行。
+function setup(activity?: BotActivity, emit?: (options: RunCliOptions) => void) {
   const sessions = new SessionManager();
   const executions: RunCliOptions[] = [];
   const replies: string[] = [];
@@ -52,9 +58,11 @@ function setup() {
   const handler = createSingleBotHandler({
     config,
     sessions,
+    activity,
     startedAt: 1000,
     execute: async (options) => {
       executions.push(options);
+      emit?.(options);
       return { sessionId: 'codex-thread', answer: '测试完成' };
     },
   });
@@ -69,13 +77,24 @@ function setup() {
       updates.push(JSON.stringify(card));
     },
   };
-  const send = async (
-    overrides: Partial<IncomingMessage> = {},
-  ): Promise<void> => {
+  const send = async (overrides: Partial<IncomingMessage> = {}): Promise<void> => {
     await handler({ ...first, ...overrides }, bot);
     await setImmediate();
   };
-  return { send, sessions, executions, replies, updates };
+  return { bot, send, sessions, executions, replies, updates };
+}
+
+// 等写入队列清空后读取实际快照，确认页面拿到的数据与本机日志相符。
+async function monitor(context: TestContext) {
+  const root = await mkdtemp(join(tmpdir(), 'single-bot-'));
+  context.after(() => rm(root, { recursive: true, force: true }));
+  const file = join(root, 'activity.json');
+  const activity = await BotActivity.open(file);
+  const read = async (): Promise<ActivitySnapshot> => {
+    await activity.flush();
+    return JSON.parse(await readFile(file, 'utf8'));
+  };
+  return { activity, read };
 }
 
 test('新话题首条 @ 在配置的工作区执行，重复投递不会重复执行，后续追问复用会话', async () => {
@@ -112,12 +131,7 @@ test('工作区变更清除旧 Codex 会话；单机器人模式不接受远程�
   await send();
   assert.equal(executions[0].sessionId, undefined);
   assert.equal(executions[0].cwd, config.workspaceDir);
-  for (const command of [
-    '/cd',
-    '/cd /other',
-    '/schedule run other',
-    '/claude hello',
-  ]) {
+  for (const command of ['/cd', '/cd /other', '/schedule run other', '/claude hello']) {
     await send({ messageId: command, text: '@_user_1 ' + command });
   }
   assert.ok(replies[0].includes(config.workspaceDir));
@@ -181,4 +195,101 @@ test('卡片发送失败时不执行 CLI，提示错误并释放话题', async (
   assert.equal(executed, false);
   assert.match(messages[0], /未启动 Codex/);
   assert.equal(sessions.get('session')?.status, 'idle');
+});
+
+test('运行记录串联收到消息、公开进度和飞书回传，展示脱敏命令，过滤原始输出与无关参数', async (context) => {
+  const { activity, read } = await monitor(context);
+  const { send, updates } = setup(activity, ({ adapter, onEvent }) => {
+    const command = {
+      type: 'command_execution',
+      id: 'internal-id',
+      command: 'pnpm test --token private-command',
+    };
+    const agent = { type: 'agent_message', text: '正在核对', phase: 'commentary' };
+    for (const event of [
+      { type: 'thread.started', thread_id: 'internal-thread' },
+      { type: 'item.started', item: command },
+      {
+        type: 'item.completed',
+        item: { ...command, exit_code: 0, aggregated_output: 'private-output' },
+      },
+      { type: 'item.completed', item: agent },
+      { type: 'item.completed', item: { ...agent, text: '测试完成', phase: 'final_answer' } },
+    ]) {
+      adapter.parseEvents(JSON.stringify(event)).forEach((item) => onEvent?.(item));
+    }
+    onEvent?.({
+      type: 'tool_call',
+      toolUseId: 'internal-id',
+      toolName: 'example',
+      input: { query: 'private-args' },
+    });
+  });
+  await send();
+  await send();
+  const { runs } = await read();
+  assert.equal(runs.length, 1);
+  const [run] = runs;
+  assert.equal(run.message, '@单任务开发者 react基础是什么？');
+  assert.equal(run.source, 'live');
+  assert.equal(run.status, 'succeeded');
+  assert.equal(run.delivery, 'sent');
+  assert.equal(run.reply, '测试完成');
+  assert.match(updates[0], /测试完成/);
+  assert.deepEqual(
+    run.steps.map((step) => step.kind),
+    [
+      'received',
+      'started',
+      'notice',
+      'tool_start',
+      'tool_end',
+      'progress',
+      'generated',
+      'delivered',
+    ],
+  );
+  const tool = run.steps.find((step) => step.kind === 'tool_start');
+  assert.equal(tool?.text, '运行命令');
+  assert.equal(tool?.command, 'pnpm test --token [已隐藏]');
+  assert.equal(tool?.exitCode, 0);
+  assert.equal(tool?.outcome, 'succeeded');
+  assert.equal(run.steps.filter((step) => step.command).length, 1);
+  assert.equal(run.steps.find((step) => step.kind === 'progress')?.text, '正在核对');
+  assert.doesNotMatch(JSON.stringify(run), /private-|internal-|codex-thread|当前工作区内处理任务/);
+});
+
+test('回传失败保留已生成的最终回复，不重发也不暴露异常原文', async (context) => {
+  const { activity, read } = await monitor(context);
+  const { send, bot } = setup(activity);
+  const fail = context.mock.fn(async () => {
+    throw new Error('private-error');
+  });
+  bot.updateCard = fail;
+  await send();
+  const [run] = (await read()).runs;
+  assert.equal(fail.mock.callCount(), 1);
+  assert.equal(run.reply, '测试完成');
+  assert.equal(run.delivery, 'failed');
+  assert.equal(run.status, 'failed');
+  assert.equal(run.steps.at(-1)?.kind, 'error');
+  assert.doesNotMatch(JSON.stringify(run), /private-error/);
+});
+
+test('只登记明确提及的命令，直接回复不产生 Codex 执行步骤', async (context) => {
+  const { activity, read } = await monitor(context);
+  const { send, executions, replies } = setup(activity);
+  await send({ messageId: 'no-mention', mentions: [] });
+  await send({ messageId: 'other', mentions: [{ ...mentions[0], openId: 'other' }] });
+  await send({ messageId: 'cd', text: '@_user_1 /cd' });
+  const { runs } = await read();
+  assert.equal(runs.length, 1);
+  assert.equal(executions.length, 0);
+  assert.equal(runs[0].status, 'handled');
+  assert.equal(runs[0].delivery, 'sent');
+  assert.equal(runs[0].reply, replies[0]);
+  assert.deepEqual(
+    runs[0].steps.map((step) => step.kind),
+    ['received', 'delivered'],
+  );
 });

@@ -4,12 +4,14 @@
  * @date 2026-12-21
  */
 export const DEFAULT_PAGE_PATH = '/workbench';
+export const ACTIVITY_PATH = '/developer1';
 export const HISTORY_PATH = '/run_history';
 export const FAVORITES_PATH = '/favorites';
 
 // 收藏页与定时任务页共用页面组件，由路径决定是否只展示收藏。
 const BUSINESS_ROUTES = [
   { name: '工作台', path: DEFAULT_PAGE_PATH, component: '@/pages/Workbench', icon: 'home' },
+  { name: '飞书实况', path: ACTIVITY_PATH, component: '@/pages/Activity', icon: 'activity' },
   { name: '智能体', path: '/agents', component: '@/pages/Agents', icon: 'agents' },
   { name: '定时任务', path: '/schedules', component: '@/pages/Schedules', icon: 'tasks' },
   { name: '运行记录', path: HISTORY_PATH, component: '@/pages/RunHistory', icon: 'history' },

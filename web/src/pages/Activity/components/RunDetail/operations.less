@@ -1,0 +1,223 @@
+/**
+ * 工具明细与补丁配色，沿用看板暖色边框，增删同时用颜色与符号区分。
+ * @author Codex
+ * @date 2026-12-21
+ */
+.operations {
+  margin: 13px 0 16px;
+  font-size: 12px;
+  color: var(--text);
+
+  [data-result='failed'] {
+    color: #b03729;
+  }
+  [data-result='running'] {
+    color: #b34a18;
+  }
+  [data-result='succeeded'] {
+    color: #167657;
+  }
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+
+  button {
+    display: inline-flex;
+    gap: 5px;
+    align-items: center;
+    border-radius: 7px;
+    line-height: 28px;
+    padding-inline: 9px;
+    font-weight: 500;
+    &[aria-pressed='true'] {
+      background: #ffeddd;
+      color: #af4716;
+    }
+    &:not(:disabled):hover {
+      background: #f9f1e9;
+    }
+    &:last-child {
+      margin-left: auto;
+      color: var(--muted);
+      padding-inline: 6px;
+    }
+    &[aria-expanded='false'] svg {
+      transform: rotate(180deg);
+    }
+  }
+}
+
+.card {
+  border: 1px solid #ebe3d9;
+  border-radius: 10px;
+  background: #fcfaf7;
+  margin-top: 9px;
+
+  time {
+    line-height: 20px;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.command,
+.file {
+  padding: 8px 12px;
+  > svg:first-child {
+    color: #bc5f29;
+  }
+}
+
+.source,
+.patch {
+  tab-size: 2;
+  margin: 0;
+  color: var(--ink);
+  font:
+    12.5px/1.65 ui-monospace,
+    'SFMono-Regular',
+    Consolas,
+    monospace;
+  user-select: text;
+  code {
+    font: inherit;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+}
+
+/* 保留原命令的换行。只在样式中添加提示符，复制命令不会带上它。 */
+.source {
+  padding: 0 12px 10px;
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  &::before {
+    content: '$';
+    color: #b25422;
+    user-select: none;
+  }
+}
+
+.file {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+  min-height: 42px;
+  border-radius: inherit;
+  &:focus-visible {
+    outline-offset: -3px;
+  }
+  &:disabled {
+    opacity: 1;
+  }
+  &:not(:disabled):hover {
+    background: #f7f2ec;
+  }
+  &[aria-expanded='true'] .caret {
+    transform: rotate(90deg);
+  }
+}
+
+.path {
+  flex: 1 1 120px;
+  min-width: 0;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 550;
+  overflow-wrap: anywhere;
+  span {
+    color: var(--muted);
+    font-weight: 400;
+  }
+}
+
+.counts {
+  display: inline-flex;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+  b:first-child {
+    color: #157a54;
+  }
+  b:last-child {
+    color: #be4635;
+  }
+}
+
+.partial {
+  color: #a34a1e;
+}
+
+/* 只有带行号的区块显示旧、新行号。长行在代码列内换行，缩进不挤占行号。 */
+.patch {
+  max-height: 320px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  border-top: 1px solid var(--line);
+  border-radius: 0 0 10px 10px;
+  background: #fff;
+  > div {
+    display: grid;
+    grid-template-columns: 5ch 5ch minmax(0, 1fr);
+    min-height: 22px;
+    align-items: baseline;
+    padding: 1px 9px;
+    > span {
+      color: #907f70;
+      text-align: right;
+      font-size: 11px;
+      user-select: none;
+      padding-right: 1ch;
+    }
+  }
+  [data-numbered='false'] {
+    grid-template-columns: minmax(0, 1fr);
+    > span {
+      display: none;
+    }
+  }
+  [data-line='add'] {
+    color: #155b41;
+    background: #e1f6eb;
+  }
+  [data-line='remove'] {
+    color: #922e2d;
+    background: #ffebe7;
+  }
+  [data-line='header'] {
+    color: #806549;
+    background: #f5f0e9;
+  }
+}
+
+@media (max-width: 550px) {
+  .toolbar {
+    gap: 2px;
+    button {
+      padding-inline: 6px;
+      gap: 3px;
+    }
+  }
+  .operations .command {
+    gap: 6px;
+  }
+  .file {
+    gap: 5px;
+  }
+  .file .path {
+    flex-basis: calc(100% - 25px);
+  }
+  .file time {
+    margin-left: auto;
+  }
+  .patch > div {
+    grid-template-columns: 4ch 4ch minmax(0, 1fr);
+    padding-inline: 5px;
+  }
+}

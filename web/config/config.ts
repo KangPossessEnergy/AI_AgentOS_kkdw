@@ -16,6 +16,7 @@ export default defineConfig({
   ],
   favicons: ['/agent.svg'],
   npmClient: 'pnpm',
+  publicPath: '/',
   hash: true,
   routes,
   // 演示数据由工作空间在浏览器中生成，不让 Mock 路由接管本地读取接口。

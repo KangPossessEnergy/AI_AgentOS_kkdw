@@ -39,6 +39,8 @@ export interface DashboardData {
 
 // 历史任务或智能体可能已经移除，仍展示原来的运行记录
 export interface RunRow extends Run {
+  activityId?: string; // 飞书运行的本地标识，点击后进入实时详情
+  activityTitle?: string; // 列表只展示消息摘要，完整原文留在飞书实况
   schedule?: Schedule;
   agent?: Agent;
 }

@@ -7,8 +7,14 @@ import type { DashboardData, Day, Run, RunFilter, RunRow, Schedule, Summary } fr
 
 // 状态标签、任务筛选和已结束记录筛选使用同一套文案。
 const STATUS_NAMES = {
-  running: '运行中', succeeded: '成功', failed: '失败', skipped: '已跳过',
-  active: '已启用', paused: '已暂停', completed: '已完成', finished: '已结束',
+  running: '运行中',
+  succeeded: '成功',
+  failed: '失败',
+  skipped: '已跳过',
+  active: '已启用',
+  paused: '已暂停',
+  completed: '已完成',
+  finished: '已结束',
 } satisfies Record<Run['status'] | Schedule['status'] | 'finished', string>;
 
 export { STATUS_NAMES as statusNames };
@@ -19,12 +25,14 @@ export { STATUS_NAMES as statusNames };
  * @returns 开始时间从新到旧的明细，通知和最近运行从头部截取。
  */
 export const getRows = ({ runs, agents, schedules }: DashboardData): RunRow[] => {
-  const tasks = new Map(schedules.map(item => [item.id, item]));
-  const team = new Map(agents.map(item => [item.id, item]));
-  return runs.map(run => {
-    const schedule = tasks.get(run.scheduleId);
-    return { ...run, schedule, agent: schedule && team.get(schedule.agentId) };
-  }).sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt));
+  const tasks = new Map(schedules.map((item) => [item.id, item]));
+  const team = new Map(agents.map((item) => [item.id, item]));
+  return runs
+    .map((run) => {
+      const schedule = tasks.get(run.scheduleId);
+      return { ...run, schedule, agent: schedule && team.get(schedule.agentId) };
+    })
+    .sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt));
 };
 
 // 月、日和时间各段补齐两位，便于按日期字符串比较。
@@ -84,7 +92,7 @@ const matchesStatus = (run: Run, status?: RunFilter['status']): boolean =>
 
 // 未关联筛选检查智能体是否存在，指定成员时按计划上的原始 ID 匹配。
 const matchesAgent = (row: RunRow, id?: string): boolean =>
-  id === 'unlinked:' ? !row.agent : !id || row.schedule?.agentId === id;
+  id === 'unlinked:' ? !row.agent : !id || (row.agent?.id ?? row.schedule?.agentId) === id;
 
 /**
  * 同时应用详情跳转、图表下钻和列表中的筛选条件。
@@ -107,8 +115,8 @@ export const matchRun = (row: RunRow, filter: RunFilter): boolean => {
  */
 export const summarize = (rows: Run[]): Summary => {
   const finished = rows.filter(isFinished);
-  const failures = finished.filter(run => run.status === 'failed').length;
-  const times = finished.map(seconds).filter(time => time !== undefined);
+  const failures = finished.filter((run) => run.status === 'failed').length;
+  const times = finished.map(seconds).filter((time) => time !== undefined);
   return {
     total: rows.length,
     success: finished.length ? (1 - failures / finished.length) * 100 : null,

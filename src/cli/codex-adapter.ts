@@ -1,3 +1,4 @@
+import { codexFiles } from './codex-changes.js';
 import type { CliAdapter, CliPromptInput, CliEvent, CliRunStats } from './types.js';
 import {
   CLARIFICATION_TOOL_NAME,
@@ -39,11 +40,13 @@ function firstChangedPath(item: Record<string, unknown>): string | undefined {
   return change ? shortText(change.path) : undefined;
 }
 
-function toolInfo(item: Record<string, unknown>): {
-  toolName: string;
-  label: string;
-  detail?: string;
-} | undefined {
+function toolInfo(item: Record<string, unknown>):
+  | {
+      toolName: string;
+      label: string;
+      detail?: string;
+    }
+  | undefined {
   if (item.type === 'command_execution') {
     const detail = shortText(item.command);
     return { toolName: 'Bash', label: '运行命令', ...(detail ? { detail } : {}) };
@@ -70,18 +73,17 @@ function parseStats(usage: unknown): CliRunStats | undefined {
   const inputTokens = asNumber(usage.input_tokens);
   const outputTokens = asNumber(usage.output_tokens);
   const cacheReadTokens = asNumber(usage.cached_input_tokens);
-  const totalTokens = inputTokens === undefined && outputTokens === undefined
-    ? undefined
-    : (inputTokens ?? 0) + (outputTokens ?? 0);
+  const totalTokens =
+    inputTokens === undefined && outputTokens === undefined
+      ? undefined
+      : (inputTokens ?? 0) + (outputTokens ?? 0);
   const stats: CliRunStats = {
     totalTokens,
     inputTokens,
     outputTokens,
     cacheReadTokens,
   };
-  return Object.values(stats).some((value) => value !== undefined)
-    ? stats
-    : undefined;
+  return Object.values(stats).some((value) => value !== undefined) ? stats : undefined;
 }
 
 function errorMessage(event: CodexEvent): string {
@@ -98,12 +100,7 @@ export class CodexAdapter implements CliAdapter {
   readonly displayName = 'Codex';
 
   buildArgs(prompt: string, promptInput: CliPromptInput): string[] {
-    const args = [
-      ...codexAppToolArgs(),
-      'exec',
-      '--json',
-      '--skip-git-repo-check',
-    ];
+    const args = [...codexAppToolArgs(), 'exec', '--json', '--skip-git-repo-check'];
     // Windows 上沙箱功能不支持，必须完全禁用；approvals 也一并绕过。
     if (process.platform === 'win32') {
       args.push('--dangerously-bypass-approvals-and-sandbox');
@@ -155,6 +152,7 @@ export class CodexAdapter implements CliAdapter {
     if (event.type === 'thread.started' && typeof event.thread_id === 'string') {
       return [{ type: 'session', sessionId: event.thread_id }];
     }
+    if (event.type === 'turn.started') return [{ type: 'turn_started' }];
     if (event.type === 'error' || event.type === 'turn.failed') {
       return [{ type: 'error', message: errorMessage(event) }];
     }
@@ -166,31 +164,41 @@ export class CodexAdapter implements CliAdapter {
     if (!isRecord(event.item)) return [];
     const item = event.item;
     if (
-      event.type === 'item.completed'
-      && item.type === 'agent_message'
-      && typeof item.text === 'string'
+      event.type === 'item.completed' &&
+      item.type === 'agent_message' &&
+      typeof item.text === 'string'
     ) {
-      return [{ type: 'result', answer: item.text }];
+      const phase =
+        item.phase === 'commentary' || item.phase === 'final_answer' ? item.phase : undefined;
+      return [{ type: 'result', answer: item.text, ...(phase ? { phase } : {}) }];
     }
     if (typeof item.id !== 'string') return [];
     const tool = toolInfo(item);
     if (!tool) return [];
+    // 供看板展示的原始信息与旧版 72 字卡片摘要分开，持久化前再统一脱敏。
+    const operation =
+      item.type === 'command_execution' && typeof item.command === 'string'
+        ? { command: item.command }
+        : item.type === 'file_change'
+          ? { files: codexFiles(item) }
+          : {};
     if (event.type === 'item.started') {
-      const events: CliEvent[] = [{
-        type: 'tool_start',
-        toolUseId: item.id,
-        ...tool,
-      }];
+      const events: CliEvent[] = [
+        {
+          type: 'tool_start',
+          toolUseId: item.id,
+          ...tool,
+          ...operation,
+        },
+      ];
       if (
-        item.type === 'mcp_tool_call'
-        && item.server === 'agent_os'
-        && (
-          item.tool === CLARIFICATION_TOOL_NAME
-          || item.tool === PRODUCT_SPEC_TOOL_NAME
-          || item.tool === DISPATCH_TASK_TOOL_NAME
-          || item.tool === REQUEST_APPROVAL_TOOL_NAME
-          || item.tool === SCHEDULE_MANAGE_TOOL_NAME
-        )
+        item.type === 'mcp_tool_call' &&
+        item.server === 'agent_os' &&
+        (item.tool === CLARIFICATION_TOOL_NAME ||
+          item.tool === PRODUCT_SPEC_TOOL_NAME ||
+          item.tool === DISPATCH_TASK_TOOL_NAME ||
+          item.tool === REQUEST_APPROVAL_TOOL_NAME ||
+          item.tool === SCHEDULE_MANAGE_TOOL_NAME)
       ) {
         events.push({
           type: 'tool_call',
@@ -203,11 +211,16 @@ export class CodexAdapter implements CliAdapter {
     }
     if (event.type === 'item.completed') {
       const exitCode = asNumber(item.exit_code);
-      return [{
-        type: 'tool_end',
-        toolUseId: item.id,
-        failed: item.status === 'failed' || (exitCode !== undefined && exitCode !== 0),
-      }];
+      return [
+        {
+          type: 'tool_end',
+          toolUseId: item.id,
+          label: tool.label,
+          ...operation,
+          ...(exitCode !== undefined ? { exitCode } : {}),
+          failed: item.status === 'failed' || (exitCode !== undefined && exitCode !== 0),
+        },
+      ];
     }
     return [];
   }

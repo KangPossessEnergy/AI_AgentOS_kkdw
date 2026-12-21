@@ -36,16 +36,12 @@ export interface IncomingDocumentComment {
 
 export interface BotOptions {
   botId?: string;
+  onConnection?: (state: 'online' | 'reconnecting' | 'offline') => void;
   appId: string;
   appSecret: string;
   onMessage: (msg: IncomingMessage, bot: Bot) => Promise<void>;
-  onCardAction?: (
-    action: CardAction,
-  ) => Promise<CardActionResponse | undefined>;
-  onDocumentComment?: (
-    comment: IncomingDocumentComment,
-    bot: Bot,
-  ) => Promise<void>;
+  onCardAction?: (action: CardAction) => Promise<CardActionResponse | undefined>;
+  onDocumentComment?: (comment: IncomingDocumentComment, bot: Bot) => Promise<void>;
 }
 
 export interface BotIdentity {
@@ -93,11 +89,7 @@ export function parseCardAction(data: any): CardAction {
 export interface Bot {
   client: Lark.Client;
   getIdentity: () => Promise<BotIdentity>;
-  reply: (
-    messageId: string,
-    text: string,
-    replyInThread?: boolean,
-  ) => Promise<string | undefined>;
+  reply: (messageId: string, text: string, replyInThread?: boolean) => Promise<string | undefined>;
   replyCard: (
     messageId: string,
     card: CardJson,
@@ -111,14 +103,8 @@ export interface Bot {
   ) => Promise<string | undefined>;
   updateCard: (messageId: string, card: CardJson) => Promise<void>;
   subscribeToDocumentComments: () => Promise<void>;
-  replyToDocumentComment: (
-    comment: IncomingDocumentComment,
-    text: string,
-  ) => Promise<void>;
-  setDocumentCommentWorking: (
-    comment: IncomingDocumentComment,
-    active: boolean,
-  ) => Promise<void>;
+  replyToDocumentComment: (comment: IncomingDocumentComment, text: string) => Promise<void>;
+  setDocumentCommentWorking: (comment: IncomingDocumentComment, active: boolean) => Promise<void>;
   downloadResource: (
     messageId: string,
     fileKey: string,
@@ -150,15 +136,12 @@ export function buildMentionPostContent(
   };
 }
 
-export async function fetchBotIdentity(
-  client: Lark.Client,
-): Promise<BotIdentity> {
+export async function fetchBotIdentity(client: Lark.Client): Promise<BotIdentity> {
   const response = await client.request({
     url: '/open-apis/bot/v3/info',
     method: 'GET',
   });
-  const bot = (response as { bot?: { open_id?: string; app_name?: string } })
-    .bot;
+  const bot = (response as { bot?: { open_id?: string; app_name?: string } }).bot;
   if (!bot?.open_id) throw new Error('飞书没有返回 bot open_id');
   return { openId: bot.open_id, name: bot.app_name?.trim() || 'Bot' };
 }
@@ -207,10 +190,7 @@ function renderPostElement(element: PostElement): string {
   return '';
 }
 
-export function extractMessageText(
-  messageType: string,
-  content: string,
-): string {
+export function extractMessageText(messageType: string, content: string): string {
   const parsed = JSON.parse(content);
   if (messageType === 'text') {
     return parsed.text ?? '';
@@ -281,10 +261,11 @@ export function startBot(opts: BotOptions): Bot {
     },
 
     async updateCard(messageId, card) {
-      await client.im.v1.message.patch({
+      const response = await client.im.v1.message.patch({
         path: { message_id: messageId },
         data: { content: JSON.stringify(card) },
       });
+      if (response.code && response.code !== 0) throw new Error('飞书拒绝更新卡片');
     },
 
     async subscribeToDocumentComments() {
@@ -303,23 +284,19 @@ export function startBot(opts: BotOptions): Bot {
           comment_id: comment.commentId,
         },
         params: {
-          file_type: comment.fileType as
-            | 'doc'
-            | 'docx'
-            | 'sheet'
-            | 'file'
-            | 'slides'
-            | 'bitable',
+          file_type: comment.fileType as 'doc' | 'docx' | 'sheet' | 'file' | 'slides' | 'bitable',
           user_id_type: 'open_id',
         },
         data: {
           content: {
-            elements: [{
-              type: 'text_run',
-              text_run: {
-                text: fitFeishuText(text, FEISHU_COMMENT_LIMIT),
+            elements: [
+              {
+                type: 'text_run',
+                text_run: {
+                  text: fitFeishuText(text, FEISHU_COMMENT_LIMIT),
+                },
               },
-            }],
+            ],
           },
         },
       });
@@ -329,8 +306,7 @@ export function startBot(opts: BotOptions): Bot {
     },
 
     async setDocumentCommentWorking(comment, active) {
-      const replyId = comment.replyId
-        || await findRootCommentReplyId(client, comment);
+      const replyId = comment.replyId || (await findRootCommentReplyId(client, comment));
       const response = await client.drive.v2.commentReaction.updateReaction({
         path: { file_token: comment.fileToken },
         params: { file_type: comment.fileType },
@@ -410,12 +386,25 @@ export function startBot(opts: BotOptions): Bot {
     loggerLevel: Lark.LoggerLevel.warn,
     handshakeTimeoutMs: 15_000,
     wsConfig: { pingTimeout: 30 },
-    onReady: () => console.log(`${label} 飞书长连接已就绪`),
-    onReconnecting: () => console.warn(`${label} 飞书长连接正在重试`),
-    onReconnected: () => console.log(`${label} 飞书长连接已恢复`),
-    onError: () => console.error(`${label} 飞书长连接失败，已停止重试`),
+    onReady: () => {
+      opts.onConnection?.('online');
+      console.log(`${label} 飞书长连接已就绪`);
+    },
+    onReconnecting: () => {
+      opts.onConnection?.('reconnecting');
+      console.warn(`${label} 飞书长连接正在重试`);
+    },
+    onReconnected: () => {
+      opts.onConnection?.('online');
+      console.log(`${label} 飞书长连接已恢复`);
+    },
+    onError: () => {
+      opts.onConnection?.('offline');
+      console.error(`${label} 飞书长连接失败，已停止重试`);
+    },
   });
   void wsClient.start({ eventDispatcher: dispatcher }).catch(() => {
+    opts.onConnection?.('offline');
     console.error(`${label} 无法启动飞书长连接`);
   });
 
@@ -432,13 +421,7 @@ async function findRootCommentReplyId(
       comment_id: comment.commentId,
     },
     params: {
-      file_type: comment.fileType as
-        | 'doc'
-        | 'docx'
-        | 'sheet'
-        | 'file'
-        | 'slides'
-        | 'bitable',
+      file_type: comment.fileType as 'doc' | 'docx' | 'sheet' | 'file' | 'slides' | 'bitable',
       page_size: 1,
       user_id_type: 'open_id',
     },

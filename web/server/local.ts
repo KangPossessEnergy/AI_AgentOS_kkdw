@@ -9,11 +9,16 @@ import { pathToFileURL } from 'node:url';
 import { readFile } from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 
+import { createActivityReader } from './activity';
+import { createActivityStream } from './activity-stream';
 import type { DashboardData } from '../src/types/Dashboard';
 
 // Umi 和预览脚本从 web 目录启动。保留目录分隔符，让相对文件名从仓库根目录解析。
 const ROOT_URL = pathToFileURL(resolve('..') + sep);
 const LOCAL_API_PATH = '/api/dashboard/local';
+const ACTIVITY_PATH = '/api/dashboard/developer1';
+const STREAM_PATH = `${ACTIVITY_PATH}/stream`;
+const DATA_PATHS = new Set([LOCAL_API_PATH, ACTIVITY_PATH, STREAM_PATH]);
 const LOOPBACK_ADDRESSES = ['127.0.0.1', '::1', '::ffff:127.0.0.1'];
 const AGENT_ID = z.string().regex(/^[a-z0-9][a-z0-9_-]{0,31}$/);
 const RECORD_ID = z.string().regex(/^[\w-]{1,64}$/);
@@ -27,7 +32,8 @@ const TIMESTAMP = z.iso.datetime({ offset: true });
  * @returns 可展示的类别名，未识别时使用标识末四位区分任务。
  */
 const taskName = (prompt: string, taskId: string): string => {
-  if (/日志|log[- ]?patrol/i.test(prompt)) return /推送|告警/.test(prompt) ? '日志巡检与告警' : '服务端日志巡检';
+  if (/日志|log[- ]?patrol/i.test(prompt))
+    return /推送|告警/.test(prompt) ? '日志巡检与告警' : '服务端日志巡检';
   if (/用户列表/.test(prompt)) return '检查用户列表';
   if (/日报/.test(prompt)) return '生成日报';
   if (/周报/.test(prompt)) return '生成周报';
@@ -35,55 +41,74 @@ const taskName = (prompt: string, taskId: string): string => {
 };
 
 // 仅展示已启用的智能体。角色描述的开头不是简短职称时，用智能体标识代替。
-const AGENTS_SCHEMA = z.object({
-  bots: z.array(z.object({
-    id: AGENT_ID,
-    role: z.string(),
-    defaultCli: z.enum(['codex', 'claude']),
-    enabled: z.boolean().default(true),
-  })),
-}).transform(({ bots }) => bots.filter(bot => bot.enabled).map(bot => {
-  const title = bot.role.split(/[，,。\n]/, 1)[0].trim().replace(/^你是/, '');
-  return {
-    id: bot.id,
-    name: /^(?:(?:CEO|CTO|AI|UI|QA) *)?\p{Script=Han}{2,16}$/u.test(title) ? title : bot.id,
-    engine: bot.defaultCli === 'codex' ? 'Codex' : 'Claude',
-  };
-}));
+const AGENTS_SCHEMA = z
+  .object({
+    bots: z.array(
+      z.object({
+        id: AGENT_ID,
+        role: z.string(),
+        defaultCli: z.enum(['codex', 'claude']),
+        enabled: z.boolean().default(true),
+      }),
+    ),
+  })
+  .transform(({ bots }) =>
+    bots
+      .filter((bot) => bot.enabled)
+      .map((bot) => {
+        const title = bot.role
+          .split(/[，,。\n]/, 1)[0]
+          .trim()
+          .replace(/^你是/, '');
+        return {
+          id: bot.id,
+          name: /^(?:(?:CEO|CTO|AI|UI|QA) *)?\p{Script=Han}{2,16}$/u.test(title) ? title : bot.id,
+          engine: bot.defaultCli === 'codex' ? 'Codex' : 'Claude',
+        };
+      }),
+  );
 
 // 规则只用于展示，不在看板中触发调度。超出展示字符范围的表达式仅显示 Cron。
-const RULE_SCHEMA = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('once'), runAt: TIMESTAMP }),
-  z.object({ kind: z.literal('interval'), everyMs: z.number().positive() }),
-  z.object({ kind: z.literal('cron'), expression: z.string() }),
-]).transform(rule => {
-  if (rule.kind === 'once') return '单次执行';
-  if (rule.kind === 'interval') return `每 ${Math.round(rule.everyMs / 60000)} 分钟`;
-  return /^[\d */?,#-]{1,100}$/.test(rule.expression) ? `Cron · ${rule.expression}` : 'Cron';
-});
+const RULE_SCHEMA = z
+  .discriminatedUnion('kind', [
+    z.object({ kind: z.literal('once'), runAt: TIMESTAMP }),
+    z.object({ kind: z.literal('interval'), everyMs: z.number().positive() }),
+    z.object({ kind: z.literal('cron'), expression: z.string() }),
+  ])
+  .transform((rule) => {
+    if (rule.kind === 'once') return '单次执行';
+    if (rule.kind === 'interval') return `每 ${Math.round(rule.everyMs / 60000)} 分钟`;
+    return /^[\d */?,#-]{1,100}$/.test(rule.expression) ? `Cron · ${rule.expression}` : 'Cron';
+  });
 
 // 先用 Zod 去掉未声明的聊天和创建人字段，再从剩余字段中移除原始提示词。
-const SCHEDULES_SCHEMA = z.array(z.object({
-  id: RECORD_ID,
-  targetBotId: AGENT_ID,
-  prompt: z.string(),
-  rule: RULE_SCHEMA,
-  status: z.enum(['active', 'paused', 'completed']),
-  nextRunAt: TIMESTAMP.optional(),
-}).transform(({ targetBotId, prompt, ...task }) => ({
-  ...task,
-  agentId: targetBotId,
-  name: taskName(prompt, task.id),
-})));
+const SCHEDULES_SCHEMA = z.array(
+  z
+    .object({
+      id: RECORD_ID,
+      targetBotId: AGENT_ID,
+      prompt: z.string(),
+      rule: RULE_SCHEMA,
+      status: z.enum(['active', 'paused', 'completed']),
+      nextRunAt: TIMESTAMP.optional(),
+    })
+    .transform(({ targetBotId, prompt, ...task }) => ({
+      ...task,
+      agentId: targetBotId,
+      name: taskName(prompt, task.id),
+    })),
+);
 
 // 运行明细只需要计划关联、时间和状态，不返回原始错误及执行上下文。
-const RUNS_SCHEMA = z.array(z.object({
-  id: RECORD_ID,
-  scheduleId: RECORD_ID,
-  startedAt: TIMESTAMP,
-  completedAt: TIMESTAMP.optional(),
-  status: z.enum(['running', 'succeeded', 'failed', 'skipped']),
-}));
+const RUNS_SCHEMA = z.array(
+  z.object({
+    id: RECORD_ID,
+    scheduleId: RECORD_ID,
+    startedAt: TIMESTAMP,
+    completedAt: TIMESTAMP.optional(),
+    status: z.enum(['running', 'succeeded', 'failed', 'skipped']),
+  }),
+);
 
 /**
  * 区分文件缺失与读取失败，避免将配置损坏误判为尚未配置。
@@ -151,17 +176,8 @@ export const isLocalRequest = (req: IncomingMessage): boolean => {
   return site === undefined || site === 'same-origin';
 };
 
-/**
- * 允许本机直接打开页面，数据接口只接受通过来源检查的 GET 请求。
- *
- * @param req - Umi 或预览服务收到的请求。
- * @param res - 数据和错误响应均禁止缓存，文件异常只返回通用提示。
- * @param next - 本机访问其他路径时，交给后续页面或静态资源中间件处理。
- */
-export const localAccess = async (req: IncomingMessage, res: ServerResponse, next: () => void): Promise<void> => {
-  const isData = req.url?.split('?', 1)[0] === LOCAL_API_PATH;
-  if (!isData && isLocalConnection(req)) return next();
-
+// 所有数据响应共用访问限制，尤其要在 SSE 发送响应头前完成校验。
+const allowRead = (req: IncomingMessage, res: ServerResponse, isData: boolean): boolean => {
   res.removeHeader('Access-Control-Allow-Origin');
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
@@ -170,19 +186,44 @@ export const localAccess = async (req: IncomingMessage, res: ServerResponse, nex
   if (!isData || !isLocalRequest(req)) {
     res.statusCode = 403;
     res.end(JSON.stringify({ error: '仅允许本机同源访问' }));
-    return;
+    return false;
   }
   if (req.method !== 'GET') {
     res.statusCode = 405;
     res.setHeader('Allow', 'GET');
     res.end(JSON.stringify({ error: '仅支持读取' }));
-    return;
+    return false;
   }
-  try {
-    res.end(JSON.stringify(await loadLocalData(ROOT_URL)));
-  } catch {
-    // 读取异常可能包含绝对路径和不合法的原始字段，不将异常原文发给浏览器。
-    res.statusCode = 500;
-    res.end(JSON.stringify({ error: '无法读取本地配置或运行记录，请检查文件格式' }));
-  }
+  return true;
 };
+
+// Umi 和构建预览使用同一份请求处理逻辑。
+type LocalAccess = (req: IncomingMessage, res: ServerResponse, next: () => void) => Promise<void>;
+
+/**
+ * 按服务实例共享实时订阅，允许本机直接打开页面，数据接口只接受通过来源检查的 GET 请求。
+ * @param root - 服务端指定的仓库根目录，离线测试传入临时目录。
+ * @returns 只读本机中间件，未匹配的页面和资源交给下一个中间件。
+ */
+export const createLocalAccess = (root: URL): LocalAccess => {
+  const readActivity = createActivityReader(root);
+  const subscribe = createActivityStream(readActivity);
+
+  return async (req, res, next) => {
+    const path = req.url?.split('?', 1)[0] ?? '';
+    const isData = DATA_PATHS.has(path);
+    if (!isData && isLocalConnection(req)) return next();
+    if (!allowRead(req, res, isData)) return;
+    if (path === STREAM_PATH) return subscribe(res);
+    try {
+      const data = path === ACTIVITY_PATH ? await readActivity() : await loadLocalData(root);
+      res.end(JSON.stringify(data));
+    } catch {
+      // 读取异常可能包含绝对路径和不合法的原始字段，不将异常原文发给浏览器。
+      res.statusCode = 500;
+      res.end(JSON.stringify({ error: '无法读取本地配置或运行记录，请检查文件格式' }));
+    }
+  };
+};
+
+export const localAccess = createLocalAccess(ROOT_URL);

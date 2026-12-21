@@ -9,7 +9,7 @@
     "start:once": "tsx src/index.ts",
     "start:prod": "node dist/index.js",
     "bot:developer1": "node --import tsx src/single-bot.ts developer1",
-    "test:bot": "node --import tsx --test tests/single-bot.test.ts",
+    "test:bot": "node --import tsx --test tests/*.test.ts",
     "agent-os": "tsx src/deploy-cli.ts",
     "dashboard": "pnpm --filter agent-os-dashboard dev",
     "dashboard:build": "pnpm --filter agent-os-dashboard build",
@@ -28,6 +28,7 @@
   "dependencies": {
     "@larksuiteoapi/node-sdk": "^1.71.1",
     "@modelcontextprotocol/sdk": "^1.29.0",
+    "acorn": "8.19.2",
     "cac": "^6.7.14",
     "croner": "^10.0.1",
     "dotenv": "^17.4.2",

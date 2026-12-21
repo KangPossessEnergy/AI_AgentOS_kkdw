@@ -6,8 +6,7 @@ import type { CliAdapter, CliEvent, CliRunResult } from './types.js';
 const DEFAULT_TIMEOUT_MS = 2 * 60 * 60 * 1000;
 
 function envTimeoutMs(adapter: CliAdapter): number | undefined {
-  const raw = process.env[`${adapter.id.toUpperCase()}_TIMEOUT_MS`]
-    ?? process.env.CLI_TIMEOUT_MS;
+  const raw = process.env[`${adapter.id.toUpperCase()}_TIMEOUT_MS`] ?? process.env.CLI_TIMEOUT_MS;
   if (!raw) return undefined;
   const parsed = Number(raw);
   return Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
@@ -64,14 +63,9 @@ export function runCli(options: RunCliOptions): Promise<CliRunResult> {
     let observedSessionId = sessionId;
     let observedAnswer: string | undefined;
     let observedStats: CliRunResult['stats'];
-    const observedToolCalls = new Map<
-      string,
-      NonNullable<CliRunResult['toolCalls']>[number]
-    >();
+    const observedToolCalls = new Map<string, NonNullable<CliRunResult['toolCalls']>[number]>();
     let finalResult: CliRunResult | undefined;
-    let stoppedByToolCall:
-      | NonNullable<CliRunResult['toolCalls']>[number]
-      | undefined;
+    let stoppedByToolCall: NonNullable<CliRunResult['toolCalls']>[number] | undefined;
     let resultError: Error | undefined;
     let stderr = '';
     let settled = false;
@@ -102,10 +96,7 @@ export function runCli(options: RunCliOptions): Promise<CliRunResult> {
         }
         if (event.type === 'tool_call') {
           observedToolCalls.set(event.toolUseId, event);
-          if (
-            !stoppedByToolCall
-            && stopToolNames.includes(event.toolName)
-          ) {
+          if (!stoppedByToolCall && stopToolNames.includes(event.toolName)) {
             stoppedByToolCall = {
               toolUseId: event.toolUseId,
               toolName: event.toolName,
@@ -119,7 +110,8 @@ export function runCli(options: RunCliOptions): Promise<CliRunResult> {
           observedToolCalls.delete(event.toolUseId);
           continue;
         }
-        if (event.type === 'result') {
+        // 阶段性说明可以展示在看板，但不能作为最终回复写回飞书。
+        if (event.type === 'result' && event.phase !== 'commentary') {
           if (event.answer) observedAnswer = event.answer;
           if (event.stats) observedStats = event.stats;
           if (!observedAnswer) continue;
@@ -166,9 +158,7 @@ export function runCli(options: RunCliOptions): Promise<CliRunResult> {
       }
       if (resultError) return fail(resultError);
       if (code !== 0) {
-        return fail(new Error(
-          stderr.trim() || `${adapter.displayName} 退出，状态码 ${code}`,
-        ));
+        return fail(new Error(stderr.trim() || `${adapter.displayName} 退出，状态码 ${code}`));
       }
       if (!finalResult) {
         return fail(new Error(`${adapter.displayName} 没有返回最终结果`));

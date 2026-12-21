@@ -1,0 +1,130 @@
+/**
+ * 消息记录栏、搜索和固定消息时的更新提示。
+ * @author Codex
+ * @date 2026-12-21
+ */
+.feed {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 19px 16px 12px;
+  gap: 15px;
+  > header label {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    color: var(--text);
+    font-size: 12px;
+    cursor: pointer;
+  }
+  > ul {
+    list-style: none;
+    padding: 0 2px;
+    margin: 0 -2px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: #e6dacb transparent;
+  }
+  li + li {
+    margin-top: 5px;
+  }
+}
+.filters {
+  display: flex;
+  gap: 8px;
+  :global(.search-field) {
+    min-width: 0;
+    flex: 1;
+    height: 36px;
+    gap: 6px;
+    padding: 0 9px;
+  }
+  :global(.select) select {
+    padding-inline: 10px 26px;
+  }
+}
+.newer {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  background: #fff1e4;
+  color: #bc4b16;
+  border-radius: 8px;
+  padding: 7px;
+  &:hover {
+    background: #ffebd5;
+  }
+}
+
+.entry {
+  width: 100%;
+  border-radius: 12px;
+  border: 1px solid transparent;
+  padding: 12px 24px 13px 12px;
+  text-align: left;
+  position: relative;
+  &:hover {
+    background: #fcfaf7;
+  }
+  &:focus-visible {
+    outline-offset: -3px;
+  }
+  &[aria-pressed='true'] {
+    background: #fff6ed;
+    border-color: #f9c9a6;
+    .arrow {
+      color: var(--brand);
+    }
+  }
+}
+.arrow {
+  position: absolute;
+  right: 9px;
+  top: calc(50% - 8px);
+  color: #b8aea6;
+}
+.meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #88796d;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  :global(.status) {
+    padding: 3px 8px;
+  }
+}
+.preview {
+  display: -webkit-box;
+  margin-top: 8px;
+  overflow: hidden;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  font-weight: 530;
+  line-height: 1.65;
+}
+
+/* 小屏限制可视消息数，给下方执行详情留出空间。 */
+@media (max-width: 740px) {
+  .feed {
+    gap: 11px;
+    padding: 14px;
+    > ul {
+      max-height: 170px;
+    }
+    :global(.empty) {
+      min-height: 75px;
+    }
+  }
+  .entry {
+    padding-block: 9px;
+  }
+  .preview {
+    -webkit-line-clamp: 1;
+  }
+}

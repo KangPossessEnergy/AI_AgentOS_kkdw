@@ -3,6 +3,7 @@
  * @author Codex
  * @date 2026-12-21
  */
+import type { ActivityFeed } from '../Activity';
 import type { DashboardData, Day, Run, RunRow, Schedule } from './index';
 
 /** demo 使用浏览器内的演示记录，local 只读本机已保存的运行结果。 */
@@ -41,6 +42,7 @@ export interface DashboardModel extends Omit<LocalDashboard, 'local'> {
 
 // 页面可读取的工作空间，日期及通知状态从同一份运行记录推导
 export interface Workspace extends Omit<DashboardModel, 'readAlert' | 'lastReadId'> {
+  activity: ActivityFeed; // 同一浏览器标签页只建立一条实况连接
   rows: RunRow[];
   days: Day[];
   date: string; // 自动选定或手动选定的统计截止日

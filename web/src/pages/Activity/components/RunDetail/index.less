@@ -1,0 +1,192 @@
+/**
+ * 运行详情、顺序步骤及回复内容。
+ * @author Codex
+ * @date 2026-12-21
+ */
+.detail {
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #e6dacb transparent;
+  padding: 0 24px;
+  > section {
+    padding-block: 22px;
+  }
+  > section + section {
+    border-top: 1px solid var(--line);
+  }
+  h2 {
+    font-size: 16px;
+    letter-spacing: 0;
+  }
+  header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  time,
+  .elapsed {
+    color: #897969;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* 只在本条消息内换行，避免超长 URL、代码或中文标点撑开双栏。 */
+.message > div,
+.timeline p,
+.answer {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.8;
+}
+.message {
+  header > svg {
+    color: var(--brand);
+  }
+  :global(.status) {
+    margin-left: auto;
+  }
+  > div {
+    margin-top: 14px;
+    font-size: 15px;
+    padding: 13px 16px;
+    color: #613c26;
+    border-radius: 10px;
+    background: #fff5e9;
+  }
+}
+.elapsed {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.note {
+  color: var(--muted);
+  margin-top: 12px;
+  font-size: 13px;
+}
+
+.timeline {
+  ol {
+    margin: 17px 0 0;
+    list-style: none;
+    padding: 0;
+  }
+  li {
+    display: grid;
+    grid-template-columns: 24px 60px minmax(0, 1fr);
+    gap: 10px;
+    position: relative;
+    color: var(--text);
+    font-size: 13.5px;
+    &:not(:last-child) {
+      padding-bottom: 14px;
+    }
+    &:not(:last-child)::after {
+      position: absolute;
+      top: 24px;
+      bottom: 0;
+      left: 11.5px;
+      width: 1px;
+      content: '';
+      background: var(--line);
+    }
+  }
+  ol button {
+    margin-top: 8px;
+    font-size: 12px;
+  }
+  time {
+    line-height: 24px;
+  }
+  li[data-kind='progress'] p {
+    color: var(--ink);
+  }
+  li[data-kind='error'] p {
+    color: #c54837;
+  }
+}
+.node {
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  background: #f5f1ed;
+  color: #867263;
+  border-radius: 50%;
+  [data-kind='error'] & {
+    color: #d25341;
+    background: #ffebe6;
+  }
+  [data-kind='received'] &,
+  [data-kind='started'] &,
+  [data-kind='tool_start'] &,
+  [data-kind='progress'] & {
+    color: #d0612d;
+    background: #fff0df;
+  }
+  [data-kind='delivered'] &,
+  [data-kind='tool_end'] &,
+  [data-kind='generated'] & {
+    color: #208565;
+    background: #e6f7ef;
+  }
+}
+
+.reply {
+  header > span {
+    color: var(--muted);
+    font-size: 12px;
+  }
+  header > span[data-delivery='sent'] {
+    color: #278364;
+  }
+  header > span[data-delivery='failed'] {
+    color: #c54837;
+  }
+}
+
+/* 单条命令和最终回复共用同样的复制反馈。 */
+.copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: #74685a;
+  padding: 5px 9px;
+  margin-left: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  &:hover {
+    background: var(--wash);
+  }
+}
+.answer {
+  color: var(--ink);
+  margin-top: 12px;
+  font-size: 14px;
+  user-select: text;
+}
+
+@media (max-width: 740px) {
+  .detail {
+    overflow-y: visible;
+    padding-inline: 16px;
+    > section {
+      padding-block: 17px;
+    }
+  }
+  .timeline li {
+    gap: 7px;
+  }
+}
+
+/* 详情列较窄时将完整日期放到标题下方。 */
+@media (max-width: 1100px) {
+  .message time {
+    order: 1;
+    flex-basis: 100%;
+  }
+}

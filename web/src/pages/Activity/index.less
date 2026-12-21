@@ -1,0 +1,37 @@
+/**
+ * 工作台内的双栏消息浏览区。
+ * @author Codex
+ * @date 2026-12-21
+ */
+.page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: var(--gap);
+  height: calc(100dvh - var(--bar) - 39px);
+  min-height: 510px;
+}
+.columns {
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(280px, 32%) minmax(0, 1fr);
+  gap: var(--gap);
+}
+
+.empty {
+  display: grid;
+  place-items: center;
+  min-height: 150px;
+}
+
+/* 保留列表自身的滚动条，手机上的长回复使用页面滚动。 */
+@media (max-width: 740px) {
+  .page {
+    height: auto;
+    min-height: auto;
+    grid-template-rows: auto auto;
+  }
+  .columns {
+    grid-template-columns: 100%;
+  }
+}

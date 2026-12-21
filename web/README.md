@@ -6,13 +6,13 @@ Agent OS 在本机保存智能体配置、定时任务和执行结果。看板�
 
 ## 项目定位
 
-看板能独立运行。演示模式在浏览器中模拟任务，本地模式只读已有记录。启动、数据来源和验证步骤见[使用与验证](docs/使用与验证.md)。
+看板能独立运行。演示模式在浏览器中模拟任务，本地模式只读已有记录。飞书实况页独立展示单任务开发者收到的消息、执行过程和回复。启动、数据来源和验证步骤见[使用与验证](docs/使用与验证.md)。
 
 ## 技术栈
 
 - Umi 4、React 18 和 TypeScript 负责路由、布局与数据模型。
 - Ant Design、ProForm、ProTable、Less Modules 和 Motion 负责界面与交互，详见[技术架构图](docs/1.技术架构.png)。
-- Axios 请求同源接口。Node.js 和 Zod 在服务端读取并校验本机快照。
+- Axios 请求同源接口，EventSource 订阅运行记录。Node.js 和 Zod 在服务端读取并校验本机快照。
 - Node Test Runner、React Testing Library 和 jsdom 用于离线回归。
 
 ## 前端结构
@@ -28,6 +28,8 @@ web/
 ├── docs/                        前端技术架构图和专项文档
 ├── public/                      机器人图标和页头插画
 ├── server/                      本地文件读取、字段筛选和构建预览服务
+│   ├── activity.ts              校验单机器人快照和心跳
+│   └── activity-stream.ts       多标签页共享的 SSE 实时推送
 ├── src/
 │   ├── app.ts                   中文区域设置与主题
 │   ├── global.less              暖色变量和共享基础样式
@@ -40,15 +42,20 @@ web/
 │   │   ├── WorkspaceDialogs/    搜索、通知、详情、任务编辑和工作空间设置
 │   │   └── index.ts             头像、空态、收藏、弹窗、选择框和状态标签的统一入口
 │   ├── constants/               日期格式与智能体配色
-│   ├── hooks/                   统计日期、浏览器偏好、本地请求、路由上下文
+│   ├── hooks/                   统计日期、浏览器偏好、本地请求、实时订阅、路由上下文
 │   ├── models/dashboard.ts      演示改动、数据源切换、收藏和通知已读状态
 │   ├── pages/
 │   │   ├── Workbench/           欢迎区、指标、执行趋势和占比组件及图表计算
+│   │   ├── Activity/
+│   │   │   ├── components/      机器人连接、消息列表、执行时间线和最终答复
+│   │   │   │   └── RunDetail/   Operations 按命令和文件筛选，FilePatch 展示逐文件差异
+│   │   │   ├── hooks/           筛选、固定记录和跟随最新消息
+│   │   │   └── utils/           状态文案、时间格式、搜索和 patch.ts 补丁行解析
 │   │   ├── Agents/              智能体列表与累计统计
 │   │   ├── Schedules/           任务和收藏列表，共用 components/TaskItem/
 │   │   └── RunHistory/          运行历史与分页，components/RunFilters/ 维护筛选栏
-│   ├── services/                Axios 同源客户端与 Dashboard 接口
-│   ├── types/                   Dashboard 看板类型与 Account 会话类型
+│   ├── services/                Axios 同源客户端、Dashboard 接口及 Activity 订阅
+│   ├── types/                   看板、账号和实况类型，记录格式共用根目录 shared/activity.d.ts
 │   ├── mock/                    可重复生成的演示数据
 │   └── utils/
 │       ├── index.ts             URL 参数、GUID、日期与时长格式化
@@ -57,6 +64,7 @@ web/
 │       ├── local-storage.ts     账号缓存与看板偏好
 │       ├── mitt.ts              跨组件事件总线
 │       ├── toast.ts             加载提示
+│       ├── activity.ts          将飞书触发的任务与本地运行记录按时间合并
 │       ├── dashboard.ts         运行记录聚合与日期分组
 │       └── history-query.ts     运行记录筛选与查询参数转换
 └── tests/                       统计、路由、请求、公共组件和工作空间的离线测试

@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "pnpm start",
+    "dev:all": "pnpm --filter . --filter agent-os-dashboard --parallel run dev",
     "start": "tsx watch --include .env --include \"config/*.json\" src/index.ts",
     "start:once": "tsx src/index.ts",
     "start:prod": "node dist/index.js",

@@ -1,17 +1,22 @@
+/**
+ * 单次运行的时间、耗时和任务来源。
+ * @author Codex
+ * @date 2026-12-21
+ */
 import React from 'react';
 import { ChevronRight } from 'lucide-react';
 
 import styles from './index.less';
-import type { DialogProps } from './types';
 import { Modal, Status } from '@/components';
-import type { RunRow } from '@/types/Dashboard';
+import type { RunDetailProps } from './types';
 import { duration, localTime } from '@/utils/dashboard';
 
-interface RunDetailProps extends Pick<DialogProps, 'open' | 'close'> {
-  run: RunRow;
-}
-
-// 单次运行详情
+/**
+ * 展示单次执行的状态和时间，只有关联任务仍存在时才提供详情入口。
+ *
+ * @param props - 运行记录和弹窗操作。
+ * @returns 运行明细，尚无结束时间时显示破折号。
+ */
 const RunDetail: React.FC<RunDetailProps> = ({ run, open, close }) => {
   const { schedule } = run;
 
@@ -29,7 +34,7 @@ const RunDetail: React.FC<RunDetailProps> = ({ run, open, close }) => {
         <dt>运行 ID</dt><dd>{run.id}</dd>
       </dl>
       {schedule && (
-        <button className="link" onClick={() => open({ type: 'task', task: schedule })}>
+        <button type="button" className="link" onClick={() => open({ type: 'task', task: schedule })}>
           查看定时任务 <ChevronRight size={15} />
         </button>
       )}
@@ -37,4 +42,4 @@ const RunDetail: React.FC<RunDetailProps> = ({ run, open, close }) => {
   );
 };
 
-export { RunDetail };
+export default RunDetail;

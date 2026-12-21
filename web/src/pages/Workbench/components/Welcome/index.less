@@ -1,3 +1,8 @@
+/**
+ * 工作台问候区的插画、日期入口和小屏适配。
+ * @author Codex
+ * @date 2026-12-21
+ */
 .welcome {
   position: relative;
   display: flex;
@@ -12,6 +17,7 @@
   background: linear-gradient(104deg, #fff0d9, #ffebc9);
   color: #482c1c;
 
+  /* 图片只贴右侧，左边渐隐，避开称呼和日期。 */
   &::before {
     position: absolute;
     inset: 0 0 0 auto;
@@ -63,6 +69,7 @@
   position: relative;
   gap: 7px;
   line-height: 15px;
+  /* 透明原生控件覆盖完整日期，键盘焦点显示在外层标签上。 */
   select { position: absolute; inset: -7px 0; width: 100%; opacity: 0; }
   &:focus-within { outline: 2px solid #e99860; outline-offset: 4px; }
   &:hover { color: #bb4711; }

@@ -1,3 +1,8 @@
+/**
+ * 工作台两张图表的布局与周期选择器尺寸。
+ * @author Codex
+ * @date 2026-12-21
+ */
 .charts {
   display: grid;
   gap: var(--gap);
@@ -21,6 +26,7 @@
   :global(.empty) { flex: 1; }
 }
 
+/* 侧栏宽度也会影响图表可用空间，表头按卡片实际宽度收紧。 */
 @container (max-width: 370px) {
   .charts :global(.section-head) {
     gap: 6px;

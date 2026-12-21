@@ -1,8 +1,19 @@
+/**
+ * 单日指标卡、变化方向与短期折线。
+ * @author Codex
+ * @date 2026-12-21
+ */
 .metrics {
   display: grid;
   gap: var(--gap);
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
+
+/* 同一项指标的图标与小折线共用强调色，变化方向单独判断。 */
+.total { --accent: #f87938; }
+.success { --accent: #38ab87; }
+.average { --accent: #f0a329; }
+.failures { --accent: #ee7367; }
 
 .metric {
   position: relative;
@@ -87,6 +98,7 @@
   .change { gap: 3px; }
 }
 
+/* 最窄屏幕优先保证数值和对比文案可读。 */
 @media (max-width: 360px) {
   .spark { display: none; }
 }

@@ -1,84 +1,60 @@
-import { useEffect, useMemo, useState } from 'react';
+/**
+ * 从当前数据源计算工作台统计、可选日期和失败通知。
+ * @author Codex
+ * @date 2026-12-21
+ */
+import { useCallback, useEffect, useMemo, useState } from 'react';
 
-import { createDemo } from '@/mock/dashboard';
-import { usePreference } from './use-preference';
-import { useLocalDashboard } from './use-local-dashboard';
+import useDashboardModel from '@/models/dashboard';
 import { dailyStats, dateKey, getRows } from '@/utils/dashboard';
-import type { Run, Schedule, DashboardData } from '@/types/Dashboard';
+import type { Source, Workspace } from '@/types/Dashboard/workspace';
 
-export type Source = 'demo' | 'local';
+export type { Source, Workspace };
 
-export const useDashboard = () => {
-  const [now, setNow] = useState(() => new Date());
-  const [selected, setSelected] = useState('');
-  const [source, changeSource] = usePreference<Source>('source', 'demo');
-  const [username, setUsername] = usePreference('username', 'KK');
-  const [favorites, setFavorites] = usePreference<Record<Source, string[]>>('favorites', { demo: [], local: [] });
-  const [read, setRead] = usePreference('read', { demo: '', local: '' });
-  const [changes, setChanges] = usePreference<{ tasks: Schedule[]; runs: Run[] }>('changes', { tasks: [], runs: [] });
+// 两个连续的 30 天周期，用于同时绘制本期和上期曲线。
+const HISTORY_DAYS = 60;
+const ALERT_LIMIT = 8;
 
-  const isDemo = source === 'demo';
-  const { local, loading, error } = useLocalDashboard(isDemo, now);
-  const data = useMemo<DashboardData>(() => {
-    if (!isDemo) return local;
-    const base = createDemo(now);
-    const customized = new Set(changes.tasks.map(t => t.id));
-    return {
-      agents: base.agents,
-      schedules: [...changes.tasks, ...base.schedules.filter(t => !customized.has(t.id))],
-      runs: [...changes.runs, ...base.runs],
-    };
-  }, [isDemo, local, now, changes]);
+/**
+ * 由布局挂载一次，所有页面共享同一份快照和选中的统计日期。
+ * @returns 时间倒序的运行明细、每日统计、通知与工作空间操作。
+ */
+export const useDashboard = (): Workspace => {
+  const [now, setNow] = useState(() => new Date()); // 采样时间，手动刷新或跨日时才更新
+  const [selected, setSelected] = useState(''); // 空串表示按当前数据自动选日
 
-  const rows = useMemo(() => getRows(data), [data]);
+  // 手动刷新立即推进采样时间，当前数据源决定重新取数还是生成演示记录。
+  const refresh = useCallback((): void => setNow(new Date()), []);
+
+  const { lastReadId, readAlert, setSource: changeSource, ...model } = useDashboardModel(now, refresh);
+
+  const rows = useMemo(() => getRows(model.data), [model.data]);
   const today = dateKey(now);
-  const dates = useMemo(() => [...new Set([today, ...rows.map(r => dateKey(r.startedAt))])], [today, rows]);
-  // 近七天没有记录时以最近一次运行日为起点，页面会明确标记历史回顾。
+  const dates = useMemo(() => [...new Set([today, ...rows.map(row => dateKey(row.startedAt))])], [today, rows]);
+  // 最近七天没有记录时回顾上一次运行日，用户手动选择的日期始终优先。
   const latest = rows.length ? dateKey(rows[0].startedAt) : today;
   const date = selected || (latest < dateKey(now, -6) ? latest : today);
-  const days = useMemo(() => dailyStats(rows, new Date(date + 'T12:00:00'), 60), [rows, date]);
-  const alerts = rows.filter(r => r.status === 'failed').slice(0, 8);
+  const days = useMemo(() => dailyStats(rows, new Date(date + 'T12:00:00'), HISTORY_DAYS), [rows, date]);
+  const alerts = useMemo(() => rows.filter(row => row.status === 'failed').slice(0, ALERT_LIMIT), [rows]);
 
+  // 每分钟检查一次本地日期，同一天不重新取数；布局卸载后清理定时器。
   useEffect(() => {
     const timer = window.setInterval(() => {
       const current = new Date();
       setNow(last => dateKey(last) === dateKey(current) ? last : current);
-    }, 60000);
+    }, 60_000);
     return () => window.clearInterval(timer);
   }, []);
 
+  // 切换数据源时，旧数据源的回顾日期未必仍然可选。
   const setSource = (next: Source): void => {
     setSelected('');
     changeSource(next);
   };
 
-  const toggle = (id: string): void => {
-    const saved = favorites[source];
-    setFavorites({ ...favorites, [source]: saved.includes(id) ? saved.filter(s => s !== id) : [...saved, id] });
-  };
-
-  const save = (task: Schedule): void => {
-    if (!isDemo) return;
-    setChanges({ ...changes, tasks: [task, ...changes.tasks.filter(s => s.id !== task.id)] });
-  };
-
-  const simulate = (task: Schedule): Run => {
-    const time = Date.now();
-    const run: Run = {
-      id: crypto.randomUUID(), scheduleId: task.id, status: 'succeeded',
-      startedAt: new Date(time - 1200).toISOString(), completedAt: new Date(time).toISOString(),
-    };
-    if (isDemo) setChanges({ ...changes, runs: [run, ...changes.runs] });
-    return run;
-  };
-
   return {
-    source, setSource, username, setUsername, data, rows, days, isDemo, save, simulate, toggle,
-    date, dates, setSelected, reviewing: date !== today,
-    alerts, unread: !!alerts.length && alerts[0].id !== read[source], saved: favorites[source],
-    markRead: () => setRead({ ...read, [source]: alerts[0]?.id ?? '' }),
-    refresh: () => setNow(new Date()), now, error, loading,
+    ...model, rows, days, date, dates, setSource, setSelected, reviewing: date !== today,
+    alerts, unread: !!alerts.length && alerts[0].id !== lastReadId,
+    markRead: () => readAlert(alerts[0]?.id ?? ''),
   };
 };
-
-export type Workspace = ReturnType<typeof useDashboard>;

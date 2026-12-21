@@ -1,66 +1,58 @@
-import React from 'react';
+/**
+ * 按地址栏中的范围查看运行记录，支持刷新和前进后退恢复列表。
+ * @author Codex
+ * @date 2026-12-21
+ */
 import { useSearchParams } from 'umi';
+import React, { useMemo } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 
 import styles from './index.less';
-import { Select } from '@/components';
+import { matchRun } from '@/utils/dashboard';
+import RunFilters from './components/RunFilters';
 import { RunTable } from '@/components/RunTable';
 import type { RunFilter } from '@/types/Dashboard';
 import { useWorkspace } from '@/hooks/use-workspace';
-import { matchRun, statusNames } from '@/utils/dashboard';
 import { historyQuery, readHistoryQuery } from '@/utils/history-query';
 
-const pageSize = 10;
+const PAGE_SIZE = 10;
 
-// 运行记录与筛选
+/**
+ * 先按条件筛选完整记录，再取当前页。筛选变化时回到第一页，翻页时保留原条件。
+ *
+ * @returns 包含匹配总数、可见记录与翻页操作的运行历史页。
+ */
 const RunHistory: React.FC = () => {
-  const [params, setParams] = useSearchParams();
-  const { workspace: { data: { agents, schedules }, rows }, openRun: open } = useWorkspace();
-  const { filter, page } = readHistoryQuery(params);
-  const setPage = (index: number): void => setParams(historyQuery(filter, index));
-  const update = (change: RunFilter): void => setParams(historyQuery({ ...filter, ...change }));
-  const filtered = rows.filter(row => matchRun(row, filter));
-  const pages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const [params, setParams] = useSearchParams(); // 浏览器和图表跳转共用一份筛选条件
+  const { filter, page } = useMemo(() => readHistoryQuery(params), [params]);
+  const { workspace: { data, rows }, openRun } = useWorkspace();
+  const filtered = useMemo(() => rows.filter(row => matchRun(row, filter)), [filter, rows]);
+
+  // 刷新后记录可能变少，超出末页时显示最后一页；空列表保留 1 / 1。
+  const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const current = Math.min(pages - 1, page);
+  const start = current * PAGE_SIZE;
+
+  // 页码内部从零开始，由序列化函数转换为可分享的页码。
+  const setPage = (index: number): void => setParams(historyQuery(filter, index));
+
+  // 不传入旧页码，避免缩小筛选范围后仍停留在后续页。
+  const update = (change: RunFilter): void => setParams(historyQuery({ ...filter, ...change }));
+
   return (
     <section className="panel list-panel">
       <header className="section-head"><h2>运行记录 <small>{filtered.length}</small></h2></header>
-      <div className={styles.filters}>
-        <Select aria-label="执行智能体" value={filter.agentId ?? ''} onChange={e => update({ agentId: e.target.value })}>
-          <option value="">全部智能体</option>
-          {agents.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
-          <option value="unlinked:">未关联</option>
-        </Select>
-        <Select aria-label="任务名称" value={filter.scheduleId ?? ''} onChange={e => update({ scheduleId: e.target.value })}>
-          <option value="">全部任务</option>
-          {schedules.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
-        </Select>
-        <Select aria-label="运行状态" value={filter.status ?? ''}
-          onChange={e => update({ status: (e.target.value || undefined) as RunFilter['status'] })}>
-          <option value="">全部状态</option>
-          {(['running', 'succeeded', 'failed', 'skipped', 'finished'] as const).map(key =>
-            <option value={key} key={key}>{statusNames[key]}</option>)}
-        </Select>
-        <div className={styles.dateFilter}>
-          <input type="date" aria-label="开始日期" value={filter.from ?? ''} max={filter.until}
-            onChange={e => update({ from: e.target.value })} />
-          <span>至</span>
-          <input type="date" aria-label="结束日期" value={filter.until ?? ''} min={filter.from}
-            onChange={e => update({ until: e.target.value })} />
-        </div>
-        <button className="link" onClick={() => { setParams({}); }}>重置</button>
-      </div>
-      <RunTable agents={agents} rows={filtered.slice(current * pageSize, (current + 1) * pageSize)} open={open} />
+      <RunFilters agents={data.agents} schedules={data.schedules} filter={filter} update={update} reset={() => setParams({})} />
+      <RunTable agents={data.agents} rows={filtered.slice(start, start + PAGE_SIZE)} open={openRun} />
       <footer className={styles.pagination}>
-        <button className="icon-button" aria-label="上一页" disabled={!current}
+        <button type="button" className="icon-button" aria-label="上一页" disabled={!current}
           onClick={() => setPage(current - 1)}><ChevronLeft size={17} /></button>
-        {current + 1} / {pages}
-        <button className="icon-button" aria-label="下一页" disabled={current >= pages - 1}
+        <span aria-live="polite">{current + 1} / {pages}</span>
+        <button type="button" className="icon-button" aria-label="下一页" disabled={current >= pages - 1}
           onClick={() => setPage(current + 1)}><ChevronRight size={17} /></button>
       </footer>
     </section>
   );
 };
 
-export { RunHistory };
 export default RunHistory;

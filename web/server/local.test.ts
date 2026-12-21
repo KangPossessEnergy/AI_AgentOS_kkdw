@@ -1,3 +1,8 @@
+/**
+ * 使用未连接的套接字与临时 JSON 文件验证访问限制和字段过滤。
+ * @author Codex
+ * @date 2026-12-21
+ */
 import { test } from 'node:test';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -10,6 +15,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { isLocalRequest, loadLocalData, localAccess } from './local';
 
 test('仅接受回环地址发起的本机同源请求', () => {
+  // 只有 Host 和 Origin 一致仍不足以放行，还需确认实际连接来自回环地址。
   const request = new IncomingMessage(new Socket());
   const host = '127.0.0.1:5173';
   request.headers = { host, origin: `http://${host}`, 'sec-fetch-site': 'same-origin' };
@@ -37,6 +43,7 @@ test('Umi 和预览共用本机访问检查，页面可直达，数据只支持�
   await localAccess(request, new ServerResponse(request), () => { passed = true; });
   assert.ok(passed);
 
+  // 直接打开页面与读取同源数据的检查不同，查询参数也不能绕过检查。
   request.url = '/api/dashboard/local?fresh=1';
   const denied = new ServerResponse(request);
   await localAccess(request, denied, assert.fail);
@@ -58,6 +65,8 @@ test('本地记录只输出看板字段，不包含提示词、路径、凭据�
   const dir = await mkdtemp(join(tmpdir(), 'agent-os-dashboard-'));
   const root = pathToFileURL(`${dir}/`);
   context.after(() => rm(dir, { force: true, recursive: true }));
+
+  // 测试样本只写入本次临时目录，不接触工作区中的实际配置。
   const save = async (name: string, value: unknown): Promise<void> =>
     writeFile(new URL(name, root), JSON.stringify(value));
   await mkdir(new URL('config', root));
@@ -84,6 +93,7 @@ test('本地记录只输出看板字段，不包含提示词、路径、凭据�
     schedules: [{ id: 'job', name: '服务端日志巡检', agentId: 'dev', rule: '每 1 分钟', status: 'active' }],
     runs: [run],
   });
+  // 文件存在但内容不合法时应报错，避免把坏数据当成空记录。
   await save('data/schedule-runs.json', null);
   await assert.rejects(loadLocalData(root));
 });

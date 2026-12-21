@@ -1,3 +1,9 @@
+/**
+ * 智能体统计卡片。
+ * @author Codex
+ * @date 2026-12-21
+ */
+/* 卡片宽度不足时改为单列，避免短屏横向滚动。保留 CSS min 表达式供浏览器按容器宽度计算。 */
 .team { display: grid; gap: var(--gap); grid-template-columns: repeat(auto-fit, minmax(~"min(390px,100%)",1fr)); }
 .agentCard { text-align: left; padding: 24px; }
 .miniStats { margin-top: 23px; padding-top: 18px; border-top: 1px solid var(--line); display: grid; grid-template-columns: repeat(3,1fr); }

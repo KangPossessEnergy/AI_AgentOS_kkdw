@@ -1,34 +1,109 @@
-.tableWrap { overflow-x: auto; scrollbar-width: thin; }
-.runsTable { width: 100%; text-align: left; border-spacing: 0; white-space: nowrap; font-size: 13px; }
-.runsTable th { background: #fcfaf7; color: #928579; font-weight: 500; height: 38px; font-size: 12.5px; }
-.runsTable td, .runsTable th { padding-inline: 12px; }
-.runsTable td { border-block-start: 1px solid #f3eee8; height: 53px; color: var(--text); font-variant-numeric: tabular-nums; }
-.runsTable tr td:first-child, .runsTable tr th:first-child { padding-left: 24px; width: 27%; }
-.runsTable tr td:nth-child(2) { width: 21%; }
-.runsTable tr td:nth-child(3) { width: 17%; }
-.runsTable tr td:nth-child(4) { width: 20%; }
-.runsTable tr td:last-child { padding-right: 23px; width: 52px; color: #ada095; text-align: right; }
-.runsTable tbody tr { cursor: pointer; }
-.rowTitle { font-weight: 520; font-size: 14px; color: var(--ink); text-align: left; white-space: normal; overflow-wrap: anywhere; }
-.runsTable tbody tr:hover { background: #fffbf5; }
-.runsTable tbody tr:hover .rowTitle { color: var(--brand); }
-@media (max-width: 1000px) {
-  .runsTable tr td:first-child, .runsTable tr th:first-child { padding-left: 17px; }
-  .runsTable tr td:last-child { padding-right: 15px; width: 35px; }
-  .runsTable td, .runsTable th { padding-inline: 7px; }
+/**
+ * 工作台与历史页的运行列布局。
+ * @author Codex
+ * @date 2026-12-21
+ */
+
+/* 限定在运行表格内覆盖组件库样式，不改变弹窗和其他页面的表格。 */
+.runsTable {
+  overflow-x: auto;
+  scrollbar-width: thin;
+
+  :global(.ant-table-wrapper) :global(.ant-table) {
+    font: inherit;
+    font-size: 13px;
+    color: var(--text);
+    white-space: nowrap;
+
+    thead tr th {
+      color: #928579;
+      background: #fcfaf7;
+      font-weight: 500;
+      font-size: 12.5px;
+      height: 38px;
+      border-radius: 0;
+      &::before { display: none; }
+    }
+
+    tr > th, tr > td {
+      padding: 0 12px;
+      border-bottom: none;
+    }
+
+    tbody tr > td {
+      border-top: 1px solid #f3eee8;
+      height: 53px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* 空态没有可打开的记录，只有数据行显示整行点击反馈。 */
+    tbody tr[data-row-key] {
+      cursor: pointer;
+      &:hover > td { background: #fffbf5; }
+      &:hover .rowTitle { color: var(--brand); }
+    }
+
+    @media (min-width: 741px) {
+      tr > .taskCell { padding-left: 24px; width: 27%; }
+      tr > .agentCell { width: 21%; }
+      tr > .statusCell { width: 17%; }
+      tr > .timeCell { width: 20%; }
+      tr > .detailCell { padding-right: 23px; width: 52px; color: #ada095; text-align: right; }
+    }
+
+    @media (min-width: 741px) and (max-width: 1000px) {
+      tr > th, tr > td { padding-inline: 7px; }
+      tr > .taskCell { padding-left: 17px; }
+      tr > .detailCell { padding-right: 15px; width: 35px; }
+    }
+  }
 }
+
+.rowTitle {
+  font-weight: 520;
+  font-size: 14px;
+  color: var(--ink);
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* 详情列只显示箭头，读屏时保留表头名称。 */
+.accessibleTitle {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+/* 小屏把每条记录分成任务与状态、执行信息两行，保留任务名按钮的键盘入口。 */
 @media (max-width: 740px) {
-  .runsTable, .runsTable tbody { display: block; }
-  .runsTable thead, .runsTable tr td:last-child { display: none; }
-  .runsTable tr { display: grid; grid-template-columns: auto minmax(0,1fr) auto; gap: 9px 12px; align-items: center; border-top: 1px solid var(--line); padding: 13px 16px; }
-  .runsTable tr td:nth-child(n) { height: auto; width: auto; border: none; font-size: 12px; padding: 0; }
-  .runsTable td:first-child { grid-column: span 2; }
-  .runsTable td:nth-child(2) { grid-column: 1; grid-row: 2; }
-  .runsTable td:nth-child(3), .runsTable td:nth-child(5) { text-align: right; }
-  .runsTable :global(.agent-name) { gap: 5px; }
-  .runsTable :global(.agent-name) svg { width: 22px; height: 22px; }
+  .runsTable :global(.ant-table-wrapper) :global(.ant-table) {
+    table, tbody { display: block; }
+    thead, .detailCell { display: none; }
+    tbody tr[data-row-key] {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      gap: 9px 12px;
+      align-items: center;
+      border-top: 1px solid var(--line);
+      padding: 13px 16px;
+
+      > td { height: auto; font-size: 12px; padding: 0; border: none; }
+      .taskCell { grid-column: span 2; min-width: 0; }
+      .agentCell { grid-column: 1; grid-row: 2; }
+      .statusCell, .durationCell { text-align: right; }
+      :global(.agent-name) { gap: 5px; }
+      :global(.agent-name) svg { width: 22px; height: 22px; }
+    }
+  }
 }
+
 @media (max-width: 400px) {
-  .runsTable tr { gap: 8px; padding-inline: 12px; }
-  .runsTable :global(.agent-name) svg { display: none; }
+  .runsTable :global(.ant-table-wrapper) :global(.ant-table) tbody tr[data-row-key] {
+    gap: 8px;
+    padding-inline: 12px;
+    :global(.agent-name) svg { display: none; }
+  }
 }

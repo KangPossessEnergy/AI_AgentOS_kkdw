@@ -1,3 +1,8 @@
+/**
+ * 定时任务和我的收藏共用的列表样式。
+ * @author Codex
+ * @date 2026-12-21
+ */
 .taskTools, .rule, .taskItem {
   display: flex;
   align-items: center;
@@ -21,6 +26,8 @@
 .taskItem :global(.status) { justify-self: start; }
 .rule { overflow-wrap: anywhere; }
 .taskItem > button:last-child > svg { color: #b0a398; }
+
+/* 手机端把名称和状态放在首行，执行人和执行频率放在次行。 */
 @media (max-width: 740px) {
   .taskList > header { flex-wrap: wrap; }
   .taskTools { width: 100%; }

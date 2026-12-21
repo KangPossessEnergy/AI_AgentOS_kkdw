@@ -1,3 +1,8 @@
+/**
+ * 验证运行记录链接的还原及错误参数处理。
+ * @author Codex
+ * @date 2026-12-21
+ */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 

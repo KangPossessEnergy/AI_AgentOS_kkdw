@@ -1,3 +1,9 @@
+/**
+ * 看板和弹窗共用的暖色主题与基础控件样式。
+ * @author Codex
+ * @date 2026-12-21
+ */
+/* 颜色与间距使用语义变量，页面通过 Less 模块调整局部布局。 */
 :root {
   color-scheme: light;
   --ink: #332b25;
@@ -16,6 +22,7 @@
   -webkit-font-smoothing: antialiased;
 }
 
+/* 原生控件沿用正文排版，键盘操作保留清晰的焦点轮廓。 */
 * { box-sizing: border-box; }
 body, h1, h2, h3, p, dl, dd { margin: 0; }
 button, input, select { margin: 0; border: 0; padding: 0; font: inherit; color: inherit; background: none; }
@@ -32,6 +39,7 @@ svg { flex: none; vertical-align: middle; }
 button, a { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 ::selection { background: #ffdfbd; color: #713920; }
 
+/* 图标按钮用于紧凑操作，主次按钮在窄屏上同步缩小。 */
 .icon-button, .primary, .secondary, .link {
   display: inline-flex;
   align-items: center;
@@ -76,7 +84,7 @@ button, a { -webkit-tap-highlight-color: transparent; touch-action: manipulation
   color: #998e85;
 }
 
-/* 筛选、列表和状态 */
+/* 选择框保留原生交互，自定义箭头不拦截点击。 */
 .select { position: relative; display: inline-flex; min-width: 0; align-items: center; color: var(--text); }
 .select select {
   width: 100%;
@@ -91,6 +99,7 @@ button, a { -webkit-tap-highlight-color: transparent; touch-action: manipulation
 }
 .select svg { position: absolute; right: 10px; pointer-events: none; }
 .select select:hover { border-color: #dfba99; }
+/* 状态通过文字和圆点同时表达，运行中与失败使用不同暖色。 */
 .status {
   display: inline-flex;
   flex: none;
@@ -121,7 +130,8 @@ button, a { -webkit-tap-highlight-color: transparent; touch-action: manipulation
 .agent-summary { gap: 15px; }
 .agent-summary span { color: var(--muted); font-size: 13px; }
 .agent-summary svg:last-child { margin-left: auto; }
-/* 对话框 */
+
+/* 对话框打开时锁定背景滚动。宽度和上限分开写，避免 Less 在编译时把宽度固定成 460px。 */
 body:has(dialog[open]) { overflow: hidden; }
 dialog {
   width: calc(100vw - 30px);
@@ -162,8 +172,7 @@ dialog::backdrop { background: #35251657; backdrop-filter: blur(3px); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; }
 }
-
-
+/* 表格和任务列表共用卡片边界，防止行背景盖住圆角。 */
 .list-panel { overflow: hidden; }
 .list-panel > header { padding: 20px 24px 17px; }
 @media (max-width: 1000px) {

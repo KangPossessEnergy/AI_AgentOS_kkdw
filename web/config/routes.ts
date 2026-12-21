@@ -1,9 +1,14 @@
-// 菜单与路由共用路径，避免修改页面地址后导航失效。
+/**
+ * 工作空间路由和侧栏菜单共用页面路径，避免菜单与直接访问的地址不一致。
+ * @author Codex
+ * @date 2026-12-21
+ */
 export const DEFAULT_PAGE_PATH = '/workbench';
 export const HISTORY_PATH = '/run_history';
 export const FAVORITES_PATH = '/favorites';
 
-export const businessRoutes = [
+// 收藏页与定时任务页共用页面组件，由路径决定是否只展示收藏。
+const BUSINESS_ROUTES = [
   { name: '工作台', path: DEFAULT_PAGE_PATH, component: '@/pages/Workbench', icon: 'home' },
   { name: '智能体', path: '/agents', component: '@/pages/Agents', icon: 'agents' },
   { name: '定时任务', path: '/schedules', component: '@/pages/Schedules', icon: 'tasks' },
@@ -11,10 +16,14 @@ export const businessRoutes = [
   { name: '我的收藏', path: FAVORITES_PATH, component: '@/pages/Schedules', icon: 'saved' },
 ] as const;
 
-export const routes = [
+// 首页与未知地址都转到工作台，重定向本身无需挂载工作空间布局。
+const ROUTES = [
   { path: '/', redirect: DEFAULT_PAGE_PATH, layout: false },
-  ...businessRoutes,
+  ...BUSINESS_ROUTES,
   { path: '/*', redirect: DEFAULT_PAGE_PATH, layout: false },
 ];
 
-export const menuData = businessRoutes.map(({ name, path, icon }) => ({ label: name, path, icon }));
+// 侧栏仅展示业务页面，不包含入口和兜底重定向。
+const MENU_DATA = BUSINESS_ROUTES.map(({ name, path, icon }) => ({ label: name, path, icon }));
+
+export { BUSINESS_ROUTES as businessRoutes, ROUTES as routes, MENU_DATA as menuData };

@@ -1,3 +1,8 @@
+/**
+ * 运行记录的筛选栏和分页区。
+ * @author Codex
+ * @date 2026-12-21
+ */
 .filters, .dateFilter, .pagination {
   display: flex;
   align-items: center;
@@ -12,6 +17,8 @@
 @media (max-width: 1000px) {
   .filters { padding: 0 17px 17px; }
 }
+
+/* 手机端将日期范围单独排成一行，两端输入框共用剩余宽度。 */
 @media (max-width: 740px) {
   .dateFilter { width: 100%; }
   .dateFilter input { flex: 1; }

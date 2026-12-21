@@ -1,14 +1,31 @@
+/**
+ * 从 Agent OS 文件读取看板摘要，并限制本地接口的来源和请求方法。
+ * @author Codex
+ * @date 2026-12-21
+ */
 import { z } from 'zod';
 import { resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { readFile } from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 
-const agentId = z.string().regex(/^[a-z0-9][a-z0-9_-]{0,31}$/);
-const id = z.string().regex(/^[\w-]{1,64}$/);
-const timestamp = z.iso.datetime({ offset: true });
+import type { DashboardData } from '../src/types/Dashboard';
 
-// 仅返回识别出的任务类别，不把可能包含工作目录或凭据的提示词发给浏览器。
+// Umi 和预览脚本从 web 目录启动。保留目录分隔符，让相对文件名从仓库根目录解析。
+const ROOT_URL = pathToFileURL(resolve('..') + sep);
+const LOCAL_API_PATH = '/api/dashboard/local';
+const LOOPBACK_ADDRESSES = ['127.0.0.1', '::1', '::ffff:127.0.0.1'];
+const AGENT_ID = z.string().regex(/^[a-z0-9][a-z0-9_-]{0,31}$/);
+const RECORD_ID = z.string().regex(/^[\w-]{1,64}$/);
+const TIMESTAMP = z.iso.datetime({ offset: true });
+
+/**
+ * 提示词可能包含工作目录、凭据等信息，仅在服务端用它判断任务类别。
+ *
+ * @param prompt - 计划文件中的原始提示词。
+ * @param taskId - 已校验的任务标识。
+ * @returns 可展示的类别名，未识别时使用标识末四位区分任务。
+ */
 const taskName = (prompt: string, taskId: string): string => {
   if (/日志|log[- ]?patrol/i.test(prompt)) return /推送|告警/.test(prompt) ? '日志巡检与告警' : '服务端日志巡检';
   if (/用户列表/.test(prompt)) return '检查用户列表';
@@ -17,9 +34,10 @@ const taskName = (prompt: string, taskId: string): string => {
   return `定时任务 · ${taskId.slice(-4)}`;
 };
 
-const bots = z.object({
+// 仅展示已启用的智能体。角色描述的开头不是简短职称时，用智能体标识代替。
+const AGENTS_SCHEMA = z.object({
   bots: z.array(z.object({
-    id: agentId,
+    id: AGENT_ID,
     role: z.string(),
     defaultCli: z.enum(['codex', 'claude']),
     enabled: z.boolean().default(true),
@@ -33,8 +51,9 @@ const bots = z.object({
   };
 }));
 
-const scheduleRule = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('once'), runAt: timestamp }),
+// 规则只用于展示，不在看板中触发调度。超出展示字符范围的表达式仅显示 Cron。
+const RULE_SCHEMA = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('once'), runAt: TIMESTAMP }),
   z.object({ kind: z.literal('interval'), everyMs: z.number().positive() }),
   z.object({ kind: z.literal('cron'), expression: z.string() }),
 ]).transform(rule => {
@@ -43,27 +62,36 @@ const scheduleRule = z.discriminatedUnion('kind', [
   return /^[\d */?,#-]{1,100}$/.test(rule.expression) ? `Cron · ${rule.expression}` : 'Cron';
 });
 
-const schedules = z.array(z.object({
-  id,
-  targetBotId: agentId,
+// 先用 Zod 去掉未声明的聊天和创建人字段，再从剩余字段中移除原始提示词。
+const SCHEDULES_SCHEMA = z.array(z.object({
+  id: RECORD_ID,
+  targetBotId: AGENT_ID,
   prompt: z.string(),
-  rule: scheduleRule,
+  rule: RULE_SCHEMA,
   status: z.enum(['active', 'paused', 'completed']),
-  nextRunAt: timestamp.optional(),
+  nextRunAt: TIMESTAMP.optional(),
 }).transform(({ targetBotId, prompt, ...task }) => ({
   ...task,
   agentId: targetBotId,
   name: taskName(prompt, task.id),
 })));
 
-const runs = z.array(z.object({
-  id,
-  scheduleId: id,
-  startedAt: timestamp,
-  completedAt: timestamp.optional(),
+// 运行明细只需要计划关联、时间和状态，不返回原始错误及执行上下文。
+const RUNS_SCHEMA = z.array(z.object({
+  id: RECORD_ID,
+  scheduleId: RECORD_ID,
+  startedAt: TIMESTAMP,
+  completedAt: TIMESTAMP.optional(),
   status: z.enum(['running', 'succeeded', 'failed', 'skipped']),
 }));
 
+/**
+ * 区分文件缺失与读取失败，避免将配置损坏误判为尚未配置。
+ *
+ * @param file - 服务端指定的本地文件地址。
+ * @returns 未校验的 JSON 内容，路径不存在时返回 undefined。
+ * @throws 文件不可读或 JSON 解析失败时保留原始异常，交给接口统一处理。
+ */
 const readJson = async (file: URL): Promise<unknown> => {
   try {
     return JSON.parse(await readFile(file, 'utf8'));
@@ -73,13 +101,14 @@ const readJson = async (file: URL): Promise<unknown> => {
   }
 };
 
-type LocalData = {
-  agents: z.infer<typeof bots>;
-  schedules: z.infer<typeof schedules>;
-  runs: z.infer<typeof runs>;
-};
-
-export const loadLocalData = async (root: URL): Promise<LocalData> => {
+/**
+ * 每次请求重新读取智能体、计划和运行记录。仅在正式配置文件缺失时使用示例配置。
+ *
+ * @param root - 以斜杠结尾的根目录地址，测试可传入临时目录。
+ * @returns 经字段校验与筛选的看板快照。未生成的计划或记录文件对应空列表。
+ * @throws 文件读取、解析或字段校验失败时拒绝返回本次快照。
+ */
+export const loadLocalData = async (root: URL): Promise<DashboardData> => {
   const [config, tasks, records] = await Promise.all([
     readJson(new URL('config/bots.json', root)),
     readJson(new URL('data/schedules.json', root)),
@@ -87,22 +116,33 @@ export const loadLocalData = async (root: URL): Promise<LocalData> => {
   ]);
   const settings = config === undefined ? await readJson(new URL('config/bots.example.json', root)) : config;
   return {
-    agents: settings === undefined ? [] : bots.parse(settings),
-    schedules: tasks === undefined ? [] : schedules.parse(tasks),
-    runs: records === undefined ? [] : runs.parse(records),
+    agents: settings === undefined ? [] : AGENTS_SCHEMA.parse(settings),
+    schedules: tasks === undefined ? [] : SCHEDULES_SCHEMA.parse(tasks),
+    runs: records === undefined ? [] : RUNS_SCHEMA.parse(records),
   };
 };
 
-// Umi 开发服务可能监听多个网卡，不信任代理转发的地址或主机名。
+/**
+ * 校验本机连接。Umi 开发服务可能监听多个网卡，不使用代理转发的地址判断来源。
+ *
+ * @param req - 包含套接字信息和原始 Host 的请求。
+ * @returns 来源和主机名均为本机且已知的监听端口与 Host 相符时返回 true。
+ */
 const isLocalConnection = (req: IncomingMessage): boolean => {
   const { host } = req.headers;
-  if (!['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress ?? '')) return false;
+  if (!LOOPBACK_ADDRESSES.includes(req.socket.remoteAddress ?? '')) return false;
   const match = host?.match(/^(?:localhost|127\.0\.0\.1|\[::1\])(?::(\d{1,5}))?$/);
   if (!match) return false;
   const port = match[1] ? Number(match[1]) : 'encrypted' in req.socket ? 443 : 80;
   return req.socket.localPort === undefined || req.socket.localPort === port;
 };
 
+/**
+ * 读取本地数据时，在连接检查之外再核对浏览器提供的来源信息。
+ *
+ * @param req - 访问看板数据接口的请求。
+ * @returns 连接来自本机，且已提供的 Origin 和 Sec-Fetch-Site 都通过同源检查时返回 true。
+ */
 export const isLocalRequest = (req: IncomingMessage): boolean => {
   const { host, origin, 'sec-fetch-site': site } = req.headers;
   if (!isLocalConnection(req)) return false;
@@ -111,11 +151,15 @@ export const isLocalRequest = (req: IncomingMessage): boolean => {
   return site === undefined || site === 'same-origin';
 };
 
-// Umi 和预览脚本均从 web 启动，构建产物不包含本地数据。
-const root = pathToFileURL(resolve('..') + sep);
-
+/**
+ * 允许本机直接打开页面，数据接口只接受通过来源检查的 GET 请求。
+ *
+ * @param req - Umi 或预览服务收到的请求。
+ * @param res - 数据和错误响应均禁止缓存，文件异常只返回通用提示。
+ * @param next - 本机访问其他路径时，交给后续页面或静态资源中间件处理。
+ */
 export const localAccess = async (req: IncomingMessage, res: ServerResponse, next: () => void): Promise<void> => {
-  const isData = req.url?.split('?', 1)[0] === '/api/dashboard/local';
+  const isData = req.url?.split('?', 1)[0] === LOCAL_API_PATH;
   if (!isData && isLocalConnection(req)) return next();
 
   res.removeHeader('Access-Control-Allow-Origin');
@@ -135,8 +179,9 @@ export const localAccess = async (req: IncomingMessage, res: ServerResponse, nex
     return;
   }
   try {
-    res.end(JSON.stringify(await loadLocalData(root)));
+    res.end(JSON.stringify(await loadLocalData(ROOT_URL)));
   } catch {
+    // 读取异常可能包含绝对路径和不合法的原始字段，不将异常原文发给浏览器。
     res.statusCode = 500;
     res.end(JSON.stringify({ error: '无法读取本地配置或运行记录，请检查文件格式' }));
   }

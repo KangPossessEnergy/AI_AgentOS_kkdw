@@ -1,6 +1,8 @@
 {
   "extends": "./src/.umi/tsconfig.json",
   "compilerOptions": {
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
     "types": ["node", "react", "react-dom"]
   },
   "exclude": ["node_modules", "dist", "src/.umi-production", "src/.umi-test"]

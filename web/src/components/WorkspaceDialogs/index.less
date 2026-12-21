@@ -1,4 +1,10 @@
-// 搜索结果、通知和智能体任务清单
+/*
+ * 工作空间弹窗的列表、详情与表单样式。
+ * @author Codex
+ * @date 2026-12-21
+ */
+
+/* 搜索、通知和任务清单共用可滚动区域，为标题和底部操作留出空间。 */
 .options {
   display: grid;
   margin: 12px -6px 0;
@@ -25,6 +31,7 @@
   small { white-space: nowrap; }
 }
 
+/* 长名称和运行标识允许换行，避免把收藏按钮或状态挤出手机屏幕。 */
 .title {
   display: flex;
   align-items: center;
@@ -49,28 +56,21 @@
   dd { overflow-wrap: anywhere; text-align: right; }
 }
 
-.editor {
+/* 统一两个表单的字段间距，只在弹窗内部覆盖 ProForm 默认样式。 */
+.editor, .settings {
   :global(.ant-form-item) { margin-bottom: 16px; }
   :global(.ant-form-item-label) > label { font-weight: 550; }
   :global(.select) { width: 100%; }
 }
 
 .settings {
-  > label, legend {
-    display: grid;
-    gap: 7px;
-    font-size: 14px;
-    font-weight: 550;
-    margin-bottom: 16px;
-  }
-
   fieldset { margin: 0; border: 0; padding: 0; min-width: 0; }
-  legend { margin-bottom: 9px; }
+  legend { margin-bottom: 9px; font-size: 14px; font-weight: 550; }
 }
 
 .editor :global(.ant-input),
 .editor :global(.select) select,
-.settings > label > input {
+.settings :global(.ant-input) {
   height: 42px;
   border: 1px solid #e4dbcf;
   border-radius: 10px;
@@ -81,6 +81,7 @@
 
 .editor :global(.select) select { padding-right: 32px; }
 
+/* 选中状态覆盖整个数据源选项，说明文字和单选按钮一样可以点击。 */
 .choice {
   display: flex;
   align-items: flex-start;

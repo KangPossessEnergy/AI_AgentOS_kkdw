@@ -1,3 +1,8 @@
+/**
+ * 智能体占比环形图与可滚动的图例。
+ * @author Codex
+ * @date 2026-12-21
+ */
 .body {
   flex: 1;
   display: flex;
@@ -12,6 +17,7 @@
   max-width: 208px;
   svg { width: 100%; overflow: visible; }
   circle { cursor: pointer; transition: stroke-width .16s; }
+  /* 圆心统计不拦截圆弧上的点击和悬停。 */
   > div {
     position: absolute;
     inset: 0;
@@ -51,7 +57,6 @@
     border-radius: 7px;
     &.hovered { background: var(--wash); }
   }
-  i { width: 10px; height: 10px; border-radius: 3px; flex: none; }
   span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   b { margin-left: auto; color: var(--ink); font-weight: 570; font-size: 14px; }
 }

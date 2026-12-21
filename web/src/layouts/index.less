@@ -1,5 +1,11 @@
+/*
+ * 工作区导航、顶栏与业务页面的响应式布局。
+ * @author Codex
+ * @date 2026-12-21
+ */
 .mobileOnly, .backdrop { display: none; }
-/* 主导航 */
+
+/* 侧栏和主内容共用同一个宽度变量，收起时同步调整页面留白。 */
 .shell {
   --side: clamp(208px, 16vw, 244px);
   --gap: clamp(16px, 1.38vw, 24px);
@@ -27,6 +33,7 @@
   white-space: nowrap;
 }
 .brand strong { font-size: 22px; font-weight: 750; letter-spacing: -.9px; }
+/* 团队成员多时只滚动菜单，保留顶部品牌和底部设置入口。 */
 .sideScroll { overflow-y: auto; flex: 1; scrollbar-width: thin; }
 .sidebar nav, .agentLinks { display: grid; gap: 5px; grid-template-columns: minmax(0, 1fr); }
 .sidebar nav { padding-top: 10px; }
@@ -59,6 +66,7 @@
 .profile small, .profile svg { color: var(--muted); font-size: 12px; }
 .profile svg { margin-left: auto; }
 
+/* 顶栏和路由内容共用最大宽度，宽屏下两侧对齐。 */
 .main { margin-left: var(--side); }
 .content, .topbar { width: 100%; max-width: 1580px; margin: auto; padding-inline: var(--pad); }
 .topbar { height: var(--bar); display: flex; align-items: center; gap: 16px; }
@@ -78,6 +86,7 @@
 .notify { position: relative; }
 .notify i { position: absolute; width: 8px; height: 8px; background: #f77637; top: 5px; right: 7px; border: 1px solid white; border-radius: 50%; }
 .content { display: flex; flex-direction: column; gap: var(--gap); padding-top: 7px; padding-bottom: 32px; }
+/* 桌面收起后仍保留图标按钮，窄屏使用独立的导航遮罩。 */
 @media (min-width: 901px) {
   .shell.collapsed { --side: 78px; }
   .collapsed .sidebar { padding: 0 12px; }
@@ -89,6 +98,7 @@
   .shell { --side: 184px; --pad: 20px; --gap: 15px; }
   .sidebar { padding: 0 11px; }
 }
+/* 断点与 useSidebar 的监听保持一致，遮罩层级位于主内容和侧栏之间。 */
 @media (max-width: 900px) {
   .shell { --side: 230px; --bar: 62px; }
   .mobileOnly { display: inline-flex; }
@@ -100,6 +110,7 @@
   .brand :global(.icon-button) { margin-left: auto; }
   .topbar > .mobileOnly { margin-left: -6px; }
 }
+/* 顶栏空间不足时隐藏提示和键帽，保留搜索入口与可访问名称。 */
 @media (max-width: 740px) {
   .shell { --pad: 15px; --gap: 12px; }
   .topbar { gap: 7px; }

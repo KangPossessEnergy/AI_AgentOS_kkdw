@@ -1,8 +1,13 @@
+/**
+ * 验证自然日、统计口径和演示记录的一致性。
+ * @author Codex
+ * @date 2026-12-21
+ */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { createDemo } from '../src/mock/dashboard';
 import type { Run } from '../src/types/Dashboard';
+import { createDemo } from '../src/mock/dashboard';
 import { dailyStats, duration, getRows, matchRun, summarize } from '../src/utils/dashboard';
 
 const midnight = new Date(2027, 0, 1);

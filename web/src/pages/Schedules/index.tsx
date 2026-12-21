@@ -1,23 +1,42 @@
+/**
+ * 定时任务和我的收藏共用一个页面，按路由决定是否只展示已收藏任务。
+ * @author Codex
+ * @date 2026-12-21
+ */
 import { useLocation } from 'umi';
 import React, { useState } from 'react';
-import { ChevronRight, Clock3, Search, Star } from 'lucide-react';
+import { Search, Star } from 'lucide-react';
 
 import styles from './index.less';
+import { Empty, Select } from '@/components';
+import TaskItem from './components/TaskItem';
 import { statusNames } from '@/utils/dashboard';
+import type { Schedule } from '@/types/Dashboard';
 import { useWorkspace } from '@/hooks/use-workspace';
 import { FAVORITES_PATH } from '../../../config/routes';
-import { Avatar, Empty, Favorite, Select, Status } from '@/components';
 
-// 定时任务与收藏共用任务筛选和详情
+const TASK_STATUSES = ['active', 'paused', 'completed'] as const satisfies readonly Schedule['status'][];
+
+/**
+ * 以当前数据源的任务为基础，叠加收藏、名称和启用状态筛选。
+ *
+ * @returns 任务列表，首次进入空收藏时显示收藏入口的提示。
+ */
 const Schedules: React.FC = () => {
-  const [query, setQuery] = useState('');
-  const [status, setStatus] = useState('');
+  const [query, setQuery] = useState(''); // 保留输入原文，匹配时再去掉首尾空格
+  const [status, setStatus] = useState(''); // 空值代表全部任务状态
   const { pathname } = useLocation();
-  const { workspace: { data, saved, toggle }, openTask: open } = useWorkspace();
+  const { workspace: { data, saved, toggle }, openTask } = useWorkspace();
 
   const favorites = pathname === FAVORITES_PATH;
-  const tasks = data.schedules.filter(task => (!favorites || saved.includes(task.id)) &&
-    task.name.toLowerCase().includes(query.trim().toLowerCase()) && (!status || task.status === status));
+  const keyword = query.trim().toLowerCase();
+  const savedIds = new Set(saved);
+  const tasks = data.schedules.filter(task =>
+    (!favorites || savedIds.has(task.id)) &&
+    task.name.toLowerCase().includes(keyword) &&
+    (!status || task.status === status),
+  );
+
   return (
     <section className={`panel list-panel ${styles.taskList}`}>
       <header className="section-head">
@@ -28,26 +47,13 @@ const Schedules: React.FC = () => {
           </label>
           <Select aria-label="任务状态" value={status} onChange={e => setStatus(e.target.value)}>
             <option value="">全部状态</option>
-            {(['active', 'paused', 'completed'] as const).map(key =>
-              <option value={key} key={key}>{statusNames[key]}</option>)}
+            {TASK_STATUSES.map(key => <option value={key} key={key}>{statusNames[key]}</option>)}
           </Select>
         </div>
       </header>
-      {tasks.map(task => {
-        const index = data.agents.findIndex(a => a.id === task.agentId);
-        return (
-          <div className={styles.taskItem} key={task.id}>
-            <Favorite saved={saved.includes(task.id)} toggle={() => toggle(task.id)} />
-            <button onClick={() => open(task)}>
-              <strong>{task.name}</strong>
-              <span className="agent-name"><Avatar index={index} size={26} />{data.agents[index]?.name ?? '未关联'}</span>
-              <span className={styles.rule}><Clock3 size={14} />{task.rule}</span>
-              <Status value={task.status} />
-              <ChevronRight size={17} />
-            </button>
-          </div>
-        );
-      })}
+      {tasks.map(task => (
+        <TaskItem key={task.id} task={task} agents={data.agents} saved={savedIds.has(task.id)} toggle={toggle} open={openTask} />
+      ))}
       {!tasks.length && (favorites && !saved.length
         ? <Empty><span>点击任务旁的 <Star size={15} /> 即可收藏</span></Empty>
         : <Empty>暂无符合条件的任务</Empty>)}
@@ -55,5 +61,4 @@ const Schedules: React.FC = () => {
   );
 };
 
-export { Schedules };
 export default Schedules;

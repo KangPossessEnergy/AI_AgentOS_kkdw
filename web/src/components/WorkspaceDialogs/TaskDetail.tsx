@@ -1,28 +1,36 @@
+/**
+ * 任务状态、收藏和模拟执行。
+ * @author Codex
+ * @date 2026-12-21
+ */
 import React from 'react';
 import { Check, ChevronRight, Pause, Pencil, Play } from 'lucide-react';
 
 import styles from './index.less';
-import type { DialogProps } from './types';
 import { localTime } from '@/utils/dashboard';
+import type { TaskDetailProps } from './types';
 import type { Schedule } from '@/types/Dashboard';
 import { Favorite, Modal, Status } from '@/components';
 
-interface TaskDetailProps extends Pick<DialogProps, 'workspace' | 'open' | 'close' | 'history'> {
-  task: Schedule;
-}
-
-// 定时任务详情
+/**
+ * 展示计划和执行人，收藏对两种数据源都生效，只有演示空间显示修改入口。
+ *
+ * @param props - 当前计划、工作区操作和运行历史入口。
+ * @returns 任务摘要和当前空间可用的操作。
+ */
 const TaskDetail: React.FC<TaskDetailProps> = ({ workspace, task, open, close, history }) => {
   const { data, isDemo, saved, toggle, save, simulate } = workspace;
   const agent = data.agents.find(item => item.id === task.agentId);
   const active = task.status === 'active';
 
+  // 保存后把详情里的任务快照一起更新，不用等用户关闭重开。
   const changeStatus = (): void => {
     const updated: Schedule = { ...task, status: active ? 'paused' : 'active' };
     save(updated);
     open({ type: 'task', task: updated });
   };
 
+  // 新记录还没进入列表，先带上任务和执行人供运行详情展示。
   const runTask = (): void => {
     open({ type: 'run', run: { ...simulate(task), schedule: task, agent } });
   };
@@ -39,20 +47,20 @@ const TaskDetail: React.FC<TaskDetailProps> = ({ workspace, task, open, close, h
         <dt>执行频率</dt><dd>{task.rule}</dd>
         {active && task.nextRunAt && <><dt>计划时间</dt><dd>{localTime(task.nextRunAt, true)}</dd></>}
       </dl>
-      <button className="link" onClick={() => history({ scheduleId: task.id })}>
+      <button type="button" className="link" onClick={() => history({ scheduleId: task.id })}>
         查看运行记录 <ChevronRight size={15} />
       </button>
       {isDemo && (
         <footer className="actions">
-          <button className="secondary" onClick={() => open({ type: 'editor', task })}><Pencil size={15} />编辑</button>
-          <button className="secondary" onClick={changeStatus}>
+          <button type="button" className="secondary" onClick={() => open({ type: 'editor', task })}><Pencil size={15} />编辑</button>
+          <button type="button" className="secondary" onClick={changeStatus}>
             {active ? <Pause size={15} /> : <Check size={15} />}{active ? '暂停' : '启用'}
           </button>
-          <button className="primary" disabled={!active} onClick={runTask}><Play size={15} />模拟运行</button>
+          <button type="button" className="primary" disabled={!active} onClick={runTask}><Play size={15} />模拟运行</button>
         </footer>
       )}
     </Modal>
   );
 };
 
-export { TaskDetail };
+export default TaskDetail;

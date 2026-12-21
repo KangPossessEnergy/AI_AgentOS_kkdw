@@ -1,0 +1,97 @@
+// 搜索结果、通知和智能体任务清单
+.options {
+  display: grid;
+  margin: 12px -6px 0;
+  max-height: 48dvh;
+  overflow-y: auto;
+
+  button {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 11px 6px;
+    text-align: left;
+    border-radius: 9px;
+    color: var(--muted);
+
+    &:focus-visible { outline-offset: -3px; }
+    &:hover {
+      background: #fffbf5;
+      strong { color: var(--brand); }
+    }
+  }
+
+  strong { margin-right: auto; color: var(--ink); font-weight: 500; overflow-wrap: anywhere; }
+  small { white-space: nowrap; }
+}
+
+.title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 9px;
+  padding: 14px 16px;
+  background: #fdf7f0;
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+
+  h2 { font-size: 16px; }
+}
+
+.details {
+  display: grid;
+  grid-template-columns: 94px 1fr;
+  align-items: center;
+  gap: 16px 8px;
+  padding: 22px 3px;
+
+  dt { color: var(--muted); }
+  dd { overflow-wrap: anywhere; text-align: right; }
+}
+
+.editor {
+  :global(.ant-form-item) { margin-bottom: 16px; }
+  :global(.ant-form-item-label) > label { font-weight: 550; }
+  :global(.select) { width: 100%; }
+}
+
+.settings {
+  > label, legend {
+    display: grid;
+    gap: 7px;
+    font-size: 14px;
+    font-weight: 550;
+    margin-bottom: 16px;
+  }
+
+  fieldset { margin: 0; border: 0; padding: 0; min-width: 0; }
+  legend { margin-bottom: 9px; }
+}
+
+.editor :global(.ant-input),
+.editor :global(.select) select,
+.settings > label > input {
+  height: 42px;
+  border: 1px solid #e4dbcf;
+  border-radius: 10px;
+  padding-inline: 13px;
+  font-size: 14px;
+  font-weight: 400;
+}
+
+.editor :global(.select) select { padding-right: 32px; }
+
+.choice {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 14px 12px;
+  margin-bottom: 8px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  cursor: pointer;
+
+  input { margin-top: 4px; accent-color: var(--brand); }
+  &:has(input:checked) { border-color: #efa377; background: #fffbf5; }
+  small { display: block; margin-top: 4px; color: var(--text); font-size: 12px; line-height: 1.6; }
+}

@@ -7,3 +7,4 @@ data/
 config/bots.json
 
 example-project
+.pnpm-store/

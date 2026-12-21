@@ -1,7 +1,10 @@
 packages:
   - '.'
+  - 'web'
   - 'demo-server'
 
 allowBuilds:
   esbuild: true
   protobufjs: true
+  core-js: false
+  core-js-pure: false

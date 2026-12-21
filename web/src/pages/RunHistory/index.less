@@ -1,0 +1,21 @@
+.filters, .dateFilter, .pagination {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.filters { flex-wrap: wrap; padding: 0 24px 20px; }
+.filters select { max-width: 200px; }
+.filters :global(.link) { margin-left: 6px; }
+.dateFilter { font-size: 13px; color: var(--muted); }
+.dateFilter input { border: 1px solid var(--line); border-radius: 9px; background: white; padding: 0 9px; height: 36px; color: var(--text); }
+.pagination { border-top: 1px solid var(--line); justify-content: end; color: var(--text); padding: 10px 16px; font-size: 13px; }
+@media (max-width: 1000px) {
+  .filters { padding: 0 17px 17px; }
+}
+@media (max-width: 740px) {
+  .dateFilter { width: 100%; }
+  .dateFilter input { flex: 1; }
+  .filters { gap: 7px; }
+  .filters :global(.select) { max-width: 100%; }
+  .filters :global(.select) select { padding-inline: 9px 23px; font-size: 12px; }
+}

@@ -1,0 +1,81 @@
+.body {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  gap: 6%;
+  padding: 10px 1% 0;
+}
+.donut {
+  position: relative;
+  width: 50%;
+  max-width: 208px;
+  svg { width: 100%; overflow: visible; }
+  circle { cursor: pointer; transition: stroke-width .16s; }
+  > div {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+  }
+  strong { font-size: clamp(25px, 7.6cqw, 35px); font-weight: 650; line-height: 1.27; letter-spacing: -.6px; }
+  span {
+    margin-top: 3px;
+    font-size: 12.5px;
+    color: var(--muted);
+    max-width: 65%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+.distribution {
+  flex: 1;
+  display: grid;
+  min-width: 0;
+  max-width: 208px;
+  max-height: 188px;
+  overflow: auto;
+  scrollbar-width: thin;
+  gap: 4px;
+  button {
+    display: flex;
+    padding: 8px 5px;
+    align-items: center;
+    gap: 9px;
+    color: var(--text);
+    font-size: 13px;
+    border-radius: 7px;
+    &.hovered { background: var(--wash); }
+  }
+  i { width: 10px; height: 10px; border-radius: 3px; flex: none; }
+  span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  b { margin-left: auto; color: var(--ink); font-weight: 570; font-size: 14px; }
+}
+
+@container (max-width: 370px) {
+  .body { gap: 3%; padding-inline: 0; }
+  .donut { width: 49%; }
+  .distribution button { padding-inline: 3px; gap: 6px; }
+}
+
+@container (max-width: 320px) {
+  .distribution button { font-size: 12px; padding: 6px 3px; }
+  .distribution b { font-size: 13px; }
+}
+
+@media (max-width: 740px) {
+  .donut { max-width: 175px; }
+  .body { justify-content: center; }
+}
+
+@media (max-width: 360px) {
+  .donut { width: 44%; }
+}
+
+@media (max-height: 810px) and (min-width: 901px) {
+  .donut { max-width: 180px; }
+}

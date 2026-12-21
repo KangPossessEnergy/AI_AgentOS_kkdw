@@ -1,0 +1,51 @@
+.charts {
+  display: grid;
+  gap: var(--gap);
+  grid-template-columns: minmax(0, 1.55fr) minmax(348px, 1fr);
+
+  > section {
+    display: flex;
+    flex-direction: column;
+    height: clamp(282px, 20.8vw, 340px);
+    padding: 19px clamp(18px, 1.6vw, 28px) 20px;
+    container-type: inline-size;
+  }
+
+  :global(.section-head) { min-height: 31px; }
+  :global(.select) select {
+    font-size: 12.5px;
+    height: 31px;
+    border-radius: 8px;
+    padding-inline: 10px 29px;
+  }
+  :global(.empty) { flex: 1; }
+}
+
+@container (max-width: 370px) {
+  .charts :global(.section-head) {
+    gap: 6px;
+    h2 { font-size: 15.5px; }
+  }
+}
+
+@media (max-width: 1160px) {
+  .charts {
+    grid-template-columns: minmax(0, 1.4fr) minmax(324px, 1fr);
+    > section { padding: 16px; height: 268px; }
+  }
+}
+
+@media (max-width: 740px) {
+  .charts {
+    grid-template-columns: 100%;
+    > section { height: 250px; }
+  }
+}
+
+@media (max-width: 410px) {
+  .charts > section { padding: 14px; height: 229px; }
+}
+
+@media (max-height: 810px) and (min-width: 901px) {
+  .charts > section { height: 260px; padding-block: 15px; }
+}

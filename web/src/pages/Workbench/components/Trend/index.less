@@ -1,0 +1,84 @@
+.legend, .legend > * { display: flex; align-items: center; }
+.legend {
+  font-size: 12px;
+  gap: 17px;
+  color: #80756d;
+  margin-left: auto;
+  margin-right: 9px;
+  > * { gap: 6px; }
+  > *::before { width: 17px; content: ""; border-top: 2.5px solid #f8712e; border-radius: 1px; }
+  > button::before { border-top: 2px dashed #e5b174; }
+  > button[aria-pressed=false] { opacity: .5; text-decoration: line-through; }
+}
+
+.plot {
+  position: relative;
+  flex: 1;
+  margin: 28px 19px 30px 36px;
+  font-size: 12px;
+  color: #968b80;
+  svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+  path { vector-effect: non-scaling-stroke; stroke-linejoin: round; stroke-linecap: round; }
+}
+.gridLine {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: 1px dashed #ebe6de;
+  height: 0;
+  &:first-child { border-top-style: solid; }
+  span { position: absolute; right: calc(100% + 13px); transform: translateY(-50%); }
+}
+.xLabel { position: absolute; top: calc(100% + 12px); transform: translateX(-50%); }
+.dayTarget { position: absolute; top: 0; bottom: -24px; z-index: 1; }
+.dot {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  background: white;
+  transform: translate(-50%, -50%);
+  border: 2.2px solid #f8712e;
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: 2;
+  &.hot { background: #f8712e; box-shadow: 0 0 0 5px #fd7b3526; }
+}
+
+.crosshair {
+  position: absolute;
+  inset-block: 0;
+  border-left: 1px dashed #fc9e68;
+  pointer-events: none;
+}
+.tip {
+  position: absolute;
+  top: 5px;
+  left: 9px;
+  border-radius: 8px;
+  color: white;
+  background: #49392dec;
+  padding: 6px 10px;
+  line-height: 1.7;
+  white-space: nowrap;
+  display: grid;
+  gap: 2px;
+  &.alignEnd { left: auto; right: 9px; }
+  span { color: #ffe0bc; }
+}
+
+@container (max-width: 370px) {
+  .legend {
+    gap: 9px;
+    margin-right: 0;
+    font-size: 11px;
+    > * { gap: 4px; }
+    > *::before { width: 12px; }
+  }
+  .plot { font-size: 11px; margin-left: 27px; margin-right: 12px; }
+  .gridLine span { right: calc(100% + 8px); }
+}
+
+@container (max-width: 320px) {
+  .legend span { display: none; }
+  .plot .xLabel:nth-of-type(even) { display: none; }
+}

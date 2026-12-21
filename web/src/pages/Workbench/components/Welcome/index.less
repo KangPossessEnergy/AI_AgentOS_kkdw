@@ -1,0 +1,113 @@
+.welcome {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  justify-content: center;
+  height: clamp(139px, 10.55vw, 178px);
+  padding: 0 clamp(24px, 2.45vw, 42px);
+  overflow: hidden;
+  isolation: isolate;
+  border-radius: var(--radius);
+  background: linear-gradient(104deg, #fff0d9, #ffebc9);
+  color: #482c1c;
+
+  &::before {
+    position: absolute;
+    inset: 0 0 0 auto;
+    width: 71%;
+    max-width: 995px;
+    content: "";
+    z-index: -1;
+    background: url("/morning.jpg") no-repeat right 72%;
+    background-size: cover;
+    mask-image: linear-gradient(90deg, transparent, black 27%);
+  }
+
+  h1 {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    font-size: clamp(26px, 2.1vw, 34px);
+    font-weight: 680;
+    letter-spacing: -.7px;
+    max-width: 70%;
+    span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    svg { color: #f58a20; fill: #ffb537; stroke-width: 2.15; }
+  }
+
+  p {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    margin-top: 9px;
+    color: #866347;
+    font-size: 14px;
+
+    span {
+      display: flex;
+      align-items: center;
+      padding-left: 16px;
+      border-left: 1px solid #deb798;
+      gap: 4px;
+      line-height: 15px;
+    }
+    b { color: #dd6227; font-size: 15px; }
+    button:hover { color: #bb4711; }
+  }
+}
+
+.dayPicker {
+  display: flex;
+  align-items: center;
+  position: relative;
+  gap: 7px;
+  line-height: 15px;
+  select { position: absolute; inset: -7px 0; width: 100%; opacity: 0; }
+  &:focus-within { outline: 2px solid #e99860; outline-offset: 4px; }
+  &:hover { color: #bb4711; }
+}
+
+@media (max-width: 1140px) {
+  .welcome {
+    &::before { width: 66%; }
+    p { font-size: 13px; gap: 10px; }
+    p span { padding-left: 10px; }
+  }
+}
+
+@media (max-width: 740px) {
+  .welcome {
+    height: 126px;
+    padding: 0 20px;
+    h1 { font-size: 23px; gap: 9px; max-width: 65%; }
+    h1 svg { width: 23px; }
+    p { margin-top: 8px; }
+    p span { display: none; }
+    &::before { width: 70%; }
+  }
+}
+
+@media (max-width: 550px) {
+  .welcome {
+    height: 118px;
+    padding: 0 16px;
+    &::before {
+      width: 63%;
+      background-size: auto 145%;
+      background-position: 100% 72%;
+      mask-image: linear-gradient(90deg, transparent, black 54%);
+    }
+    h1 { font-size: 22px; max-width: 58%; }
+    p { font-size: 11.5px; letter-spacing: -.3px; }
+    p svg:first-child { display: none; }
+  }
+  .dayPicker { gap: 2px; }
+}
+
+@media (max-height: 810px) and (min-width: 901px) {
+  .welcome {
+    height: 129px;
+    &::before { max-width: 690px; }
+  }
+}

@@ -1,0 +1,36 @@
+{
+  "name": "agent-os-dashboard",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "cross-env HOST=127.0.0.1 PORT=5173 BROWSER=none umi dev",
+    "start": "pnpm dev",
+    "setup": "umi setup",
+    "typecheck": "umi setup && tsc --noEmit",
+    "build": "pnpm typecheck && umi build",
+    "preview": "node --import tsx server/preview.ts",
+    "test": "node --import tsx --test tests/*.test.ts server/*.test.ts"
+  },
+  "dependencies": {
+    "@ant-design/icons": "6.3.4",
+    "@ant-design/pro-components": "2.8.10",
+    "antd": "5.29.3",
+    "axios": "1.21.1",
+    "lucide-react": "0.577.0",
+    "motion": "14.14.0",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "umi": "4.7.36"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.0",
+    "@types/node": "^22.19.0",
+    "@types/react": "^18.3.31",
+    "@types/react-dom": "^18.3.0",
+    "cross-env": "^7.0.3",
+    "express": "5.2.1",
+    "tsx": "^4.23.1",
+    "typescript": "5.9.3",
+    "zod": "^4.4.3"
+  }
+}

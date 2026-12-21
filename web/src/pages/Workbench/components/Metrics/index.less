@@ -1,0 +1,97 @@
+.metrics {
+  display: grid;
+  gap: var(--gap);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.metric {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 16px clamp(16px, 1.45vw, 25px) 17px;
+  &:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 5px 18px #76430d0c;
+    border-color: #ebd6c5;
+  }
+}
+
+.label, .change, .change b { display: flex; align-items: center; }
+.label {
+  gap: 9px;
+  color: #64584e;
+  font-weight: 500;
+  font-size: 14px;
+  > span {
+    width: 32px;
+    height: 32px;
+    display: grid;
+    place-items: center;
+    background: color-mix(in srgb, var(--accent) 13%, white);
+    color: var(--accent);
+    border-radius: 10px;
+  }
+  svg { stroke-width: 2.1; }
+}
+.number {
+  font-size: clamp(29px, 2.24vw, 38px);
+  font-weight: 650;
+  letter-spacing: -.9px;
+  line-height: 1.2;
+  margin: 10px 0 6px;
+  z-index: 1;
+  small { font-size: .68em; margin-left: 2px; font-weight: 600; }
+}
+.change {
+  font-size: 12px;
+  color: var(--muted);
+  gap: 6px;
+  b { font-size: 12.5px; gap: 1px; font-weight: 570; }
+  .good { color: #339b76; }
+  .bad { color: #dc6256; }
+}
+.spark {
+  position: absolute;
+  width: 36%;
+  max-width: 135px;
+  inset: auto 7% 17% auto;
+  color: var(--accent);
+  overflow: visible;
+}
+
+@media (max-width: 1160px) {
+  .metric { padding: 14px; }
+  .spark { width: 32%; bottom: 25%; }
+}
+
+@media (max-width: 1000px) {
+  .metric { padding-inline: 12px; }
+  .label { font-size: 13px; gap: 7px; }
+  .spark { width: 30%; bottom: 30%; }
+  .number { font-size: 26px; }
+}
+
+@media (max-width: 740px) {
+  .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .metric { padding: 12px 15px; }
+  .label > span { width: 27px; height: 27px; border-radius: 8px; }
+  .label svg { width: 16px; height: 16px; }
+  .number { margin: 7px 0 4px; }
+  .change, .change b { font-size: 11px; }
+}
+
+@media (max-width: 410px) {
+  .metric { padding-inline: 12px; }
+  .number { font-size: 24px; }
+  .change { gap: 3px; }
+}
+
+@media (max-width: 360px) {
+  .spark { display: none; }
+}
+
+@media (max-height: 810px) and (min-width: 901px) {
+  .metric { padding-block: 12px; }
+  .number { margin-block: 7px 4px; }
+}

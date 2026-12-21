@@ -12,6 +12,11 @@
 - React 和 TypeScript 代码参考 [kk-code-style-frontend](.agents/skills/kk-code-style-frontend/SKILL.md)。撰写或整理前端注释时参考 [kangkangstylecodeannotationfrontend](.agents/skills/kangkangstylecodeannotationfrontend/SKILL.md)。技能中提到的 `web/rules/` 在本仓库对应 `.agents/frontend_rules/`。
 - 评估性能上限时参考 [performance-ceiling-review](.agents/skills/performance-ceiling-review/SKILL.md)。
 
+### 代码格式化
+
+- 每次完成代码修改后，必须在交付前对本次新增或修改的每个代码文件执行「格式化文档」（VS Code 在 macOS 上的快捷键为 `⌥⇧F`），或使用等效的命令行格式化工具。格式化后若再次修改代码，需重新格式化对应文件。
+- 优先使用项目已有的格式化配置。完成后检查变更差异，确认缩进、换行和空格一致，保留 KK 规范要求的导入顺序和注释位置。不要批量格式化无关文件或生成产物。
+
 ## 业务模块归属
 
 - 新增或移动文件前，先找负责该业务的页面或模块。沿用现有目录和命名，出现独立页面或业务职责时再新建目录。

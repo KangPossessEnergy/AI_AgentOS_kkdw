@@ -9,6 +9,7 @@ import type { CardJson } from './card.js';
 
 export interface IncomingMessage {
   messageId: string;
+  createdAt?: string;
   chatId: string;
   chatType: string;
   messageType: string;
@@ -34,6 +35,7 @@ export interface IncomingDocumentComment {
 }
 
 export interface BotOptions {
+  botId?: string;
   appId: string;
   appSecret: string;
   onMessage: (msg: IncomingMessage, bot: Bot) => Promise<void>;
@@ -148,12 +150,15 @@ export function buildMentionPostContent(
   };
 }
 
-async function fetchBotIdentity(client: Lark.Client): Promise<BotIdentity> {
+export async function fetchBotIdentity(
+  client: Lark.Client,
+): Promise<BotIdentity> {
   const response = await client.request({
     url: '/open-apis/bot/v3/info',
     method: 'GET',
   });
-  const bot = (response as { bot?: { open_id?: string; app_name?: string } }).bot;
+  const bot = (response as { bot?: { open_id?: string; app_name?: string } })
+    .bot;
   if (!bot?.open_id) throw new Error('飞书没有返回 bot open_id');
   return { openId: bot.open_id, name: bot.app_name?.trim() || 'Bot' };
 }
@@ -211,32 +216,30 @@ export function extractMessageText(
     return parsed.text ?? '';
   }
   if (messageType === 'post') {
-    const paragraphs: PostElement[][] = parsed.content ?? [];
-    return paragraphs
+    // 话题首条富文本可能只写了标题；兼容事件中直接返回和按语言包裹的两种结构。
+    const post = parsed.zh_cn ?? parsed.en_us ?? parsed;
+    const paragraphs: PostElement[][] = post.content ?? [];
+    const content = paragraphs
       .map((paragraph) => paragraph.map(renderPostElement).join(''))
       .filter(Boolean)
-      .join('\n')
-      .trim();
+      .join('\n');
+    return [post.title, content].filter(Boolean).join('\n').trim();
   }
   return '';
 }
 
 export function startBot(opts: BotOptions): Bot {
-  const {
-    appId,
-    appSecret,
-    onMessage,
-    onCardAction,
-    onDocumentComment,
-  } = opts;
+  const { appId, appSecret, onMessage, onCardAction, onDocumentComment } = opts;
 
+  const label = `[Bot ${opts.botId ?? 'Feishu'}]`;
   const client = new Lark.Client({ appId, appSecret });
+  let identity: Promise<BotIdentity> | undefined;
 
   const bot: Bot = {
     client,
 
     getIdentity() {
-      return fetchBotIdentity(client);
+      return (identity ??= fetchBotIdentity(client));
     },
 
     async reply(messageId, text, replyInThread = false) {
@@ -365,6 +368,7 @@ export function startBot(opts: BotOptions): Bot {
       const m = data.message;
       const msg: IncomingMessage = {
         messageId: m.message_id,
+        createdAt: m.create_time,
         chatId: m.chat_id,
         chatType: m.chat_type,
         messageType: m.message_type,
@@ -399,8 +403,21 @@ export function startBot(opts: BotOptions): Bot {
     },
   });
 
-  const wsClient = new Lark.WSClient({ appId, appSecret });
-  wsClient.start({ eventDispatcher: dispatcher });
+  // 身份查询走 REST，只有 SDK 完成 WebSocket 握手才表示消息通道已连接。
+  const wsClient = new Lark.WSClient({
+    appId,
+    appSecret,
+    loggerLevel: Lark.LoggerLevel.warn,
+    handshakeTimeoutMs: 15_000,
+    wsConfig: { pingTimeout: 30 },
+    onReady: () => console.log(`${label} 飞书长连接已就绪`),
+    onReconnecting: () => console.warn(`${label} 飞书长连接正在重试`),
+    onReconnected: () => console.log(`${label} 飞书长连接已恢复`),
+    onError: () => console.error(`${label} 飞书长连接失败，已停止重试`),
+  });
+  void wsClient.start({ eventDispatcher: dispatcher }).catch(() => {
+    console.error(`${label} 无法启动飞书长连接`);
+  });
 
   return bot;
 }

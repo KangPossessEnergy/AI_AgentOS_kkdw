@@ -175,6 +175,7 @@ async function startConfiguredBot(
   collaborationService: CollaborationService,
 ): Promise<void> {
   const startedBot = startBot({
+    botId: config.id,
     appId: config.appId,
     appSecret: config.appSecret,
     onCardAction: createCardActionHandler({
@@ -903,7 +904,7 @@ async function startConfiguredBot(
     }
   }
   console.log(
-    `[Bot ${config.id.toUpperCase()}] 已连接 name=${identity.name} open_id=${identity.openId}`,
+    `[Bot ${config.id.toUpperCase()}] 飞书身份已确认 name=${identity.name}`,
   );
 }
 

@@ -1,5 +1,18 @@
 # 第 29 节环境准备
 
+## 只启动飞书「单任务开发者」
+
+在 Agent OS 根目录执行。只启动 `pnpm dashboard` 时，Web 看板不会接收飞书消息。
+
+1. 核对 `config/bots.json` 里 `developer1` 的 `workspace` 指向本机的 `smart.clip` 项目根目录，默认引擎为 `codex`。凭据由 `.env` 中的 `FEISHU_SING_DEVELOPER_APP_ID` 和 `FEISHU_SING_DEVELOPER_APP_SECRET` 提供。
+2. 运行 `pnpm probe developer1` 检查目录、机器人身份和 WebSocket 握手。检查后立即断开，不能代替常驻服务。
+3. 确认没有其他实例在接收同一应用的事件，再运行 `pnpm bot:developer1`。看到「飞书长连接已就绪」后保持进程运行。按 Ctrl+C 停止接收。
+4. 在话题群里通过飞书的提及菜单选中机器人，发送一条新的 `@单任务开发者 /cd` 来确认工作区。收不到时核对应用已发布、机器人已入群、长连接订阅已启用、已订阅 `im.message.receive_v1`，并检查接收群内 @ 消息及回复卡片的权限。
+
+单机器人模式只接收启动后用户明确 @ 它的文本或富文本消息。能向它发送这些消息的用户可以触发本机 Codex 在指定项目中工作，请仅将机器人加入受信任的群。此模式使用 `workspace-write`，不允许通过聊天切换目录或引擎，不加载团队调度和管理 API。会话单独保存在 `data/single/developer1/sessions.json`。修改工作区后重启，下一条任务会清除对应话题的旧 Codex 上下文。
+
+完整团队仍由 `pnpm start` 启动，会恢复已有定时任务。切换到完整团队前先停止单机器人进程。
+
 ## 沿用上一节环境
 
 本节在上一节完整模板基础上继续，不新增外部 Skill。先确认开发者的内部能力已经安装：

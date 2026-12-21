@@ -57,6 +57,36 @@ const BotConfigFileSchema = z.object({
   bots: z.array(BotSchema).min(1),
 });
 
+// 团队和单机器人共用凭据、默认引擎及工作目录的解析规则。
+function resolveBotConfig(
+  bot: z.infer<typeof BotSchema>,
+  env: Environment,
+  baseDirectory: string,
+): BotConfig {
+  const appId = env[bot.appIdEnv]?.trim() ?? '';
+  const appSecret = env[bot.appSecretEnv]?.trim() ?? '';
+  if (!appId) {
+    throw new Error(`bot ${bot.id} 缺少环境变量 ${bot.appIdEnv}`);
+  }
+  if (!appSecret) {
+    throw new Error(`bot ${bot.id} 缺少环境变量 ${bot.appSecretEnv}`);
+  }
+  return {
+    id: bot.id,
+    appId,
+    appSecret,
+    defaultCliId: bot.defaultCli,
+    role: bot.role,
+    skills: [...new Set(bot.skills)],
+    systemPrompt: bot.systemPrompt,
+    collaborationMaxRounds: bot.collaborationMaxRounds,
+    workspaceDir: resolveWorkspacePath(
+      bot.workspace ?? env.CLI_WORKDIR ?? env.CLAUDE_WORKDIR ?? '.',
+      baseDirectory,
+    ),
+  };
+}
+
 export function parseAgentOsConfig(
   input: unknown,
   env: Environment,
@@ -71,30 +101,7 @@ export function parseAgentOsConfig(
 
   const configs = parsed.bots
     .filter((bot) => bot.enabled)
-    .map((bot) => {
-      const appId = env[bot.appIdEnv]?.trim() ?? '';
-      const appSecret = env[bot.appSecretEnv]?.trim() ?? '';
-      if (!appId) {
-        throw new Error(`bot ${bot.id} 缺少环境变量 ${bot.appIdEnv}`);
-      }
-      if (!appSecret) {
-        throw new Error(`bot ${bot.id} 缺少环境变量 ${bot.appSecretEnv}`);
-      }
-      return {
-        id: bot.id,
-        appId,
-        appSecret,
-        defaultCliId: bot.defaultCli,
-        role: bot.role,
-        skills: [...new Set(bot.skills)],
-        systemPrompt: bot.systemPrompt,
-        collaborationMaxRounds: bot.collaborationMaxRounds,
-        workspaceDir: resolveWorkspacePath(
-          bot.workspace ?? env.CLI_WORKDIR ?? env.CLAUDE_WORKDIR ?? '.',
-          baseDirectory,
-        ),
-      };
-    });
+    .map((bot) => resolveBotConfig(bot, env, baseDirectory));
   if (configs.length === 0) throw new Error('至少需要启用一个 bot');
   const enabledIds = new Set(configs.map((config) => config.id));
   if (!enabledIds.has(parsed.teamLeader)) {
@@ -137,6 +144,22 @@ export async function loadAgentOsConfig(
   } catch (error) {
     throw new Error(`bot 配置文件格式错误: ${(error as Error).message}`);
   }
+}
+
+/** 单独检查或启动一个机器人时，仅要求该机器人的凭据，不激活其他成员。 */
+export async function loadSingleBot(
+  filePath: string,
+  botId: string,
+  env: Environment,
+): Promise<BotConfig> {
+  const parsed = BotConfigFileSchema.parse(
+    JSON.parse(await readFile(filePath, 'utf8')),
+  );
+  const bots = parsed.bots.filter((bot) => bot.id === botId);
+  if (bots.length !== 1 || !bots[0].enabled) {
+    throw new Error(`机器人 ${botId} 未配置、已禁用或 ID 重复`);
+  }
+  return resolveBotConfig(bots[0], env, process.cwd());
 }
 
 export async function loadBotConfigs(

@@ -41,13 +41,19 @@ const ICONS = {
  */
 const Timeline: React.FC<RunDetailProps> = ({ run, live }) => {
   const [expanded, setExpanded] = useState(false); // 切换消息时由详情的记录标识重置展开状态
-  const { steps } = run;
+  const { steps, toolCount, totalTokens } = run;
   const hidden = steps.length - 5;
   return (
     <section className={styles.timeline} aria-label="执行过程">
       <header className="section-head">
         <h2>{run.status === 'handled' ? '处理过程' : 'Codex 执行过程'}</h2>
         <Elapsed run={run} live={live} />
+        {toolCount !== undefined && <span className={styles.elapsed}>工具调用 {toolCount} 次</span>}
+        {totalTokens !== undefined && (
+          <span className={styles.elapsed} title={String(totalTokens)}>
+            累计消耗 {totalTokens >= 1000 ? Math.round(totalTokens / 100) / 10 + 'k' : totalTokens} tokens
+          </span>
+        )}
       </header>
       <Operations run={run} />
       {!steps.length && <p className={styles.note}>暂无步骤记录</p>}

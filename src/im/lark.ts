@@ -5,7 +5,7 @@ import * as Lark from '@larksuiteoapi/node-sdk';
 import { mkdir } from 'node:fs/promises';
 import { extname, join } from 'node:path';
 import { parseMentions, type Mention } from './message-parser.js';
-import type { CardJson } from './card.js';
+import { FEISHU_TEXT_LIMIT, type CardJson } from './card.js';
 
 export interface IncomingMessage {
   messageId: string;
@@ -49,7 +49,7 @@ export interface BotIdentity {
   name: string;
 }
 
-export const FEISHU_TEXT_LIMIT = 3_000;
+export { FEISHU_TEXT_LIMIT };
 export const FEISHU_MENTION_LIMIT = 1_200;
 export const FEISHU_COMMENT_LIMIT = 1_000;
 

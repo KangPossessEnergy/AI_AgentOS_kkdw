@@ -31,6 +31,9 @@ const SNAPSHOT: ActivitySnapshot = {
       source: 'live',
       receivedAt: AT,
       message: '问题\n\nevent: unavailable',
+      toolCount: 2,
+      cardDurationMs: 28100,
+      totalTokens: 7101747,
       status: 'running',
       delivery: 'pending',
       steps: [{ at: AT, kind: 'started', text: '开始执行' }],
@@ -95,6 +98,32 @@ test('只读固定的活动文件，快照和实时事件都移除额外字段�
   await access(stream.request, stream.response, assert.fail);
   assert.match(String(stream.response.getHeader('Content-Type')), /^text\/event-stream/);
   assert.deepEqual(stream.chunks, [`data: ${snapshot.chunks[0]}\n\n`]);
+});
+
+test('确认、取消和历史回填可同帧送达，保留各自的回复及回传状态', async (context) => {
+  const { root, file } = await makeRoot(context);
+  const run = { ...SNAPSHOT.runs[0], finishedAt: AT, delivery: 'sent' as const };
+  const snapshot: ActivitySnapshot = {
+    ...SNAPSHOT,
+    runs: [
+      { ...run, status: 'waiting', reply: '请选择添加位置' },
+      { ...run, id: '426cbd89-e431-489b-907e-1c4034506522', status: 'cancelled', reply: '任务已停止' },
+      {
+        ...run,
+        id: '426cbd89-e431-489b-907e-1c4034506523',
+        source: 'history',
+        status: 'waiting',
+        delivery: 'unknown',
+        reply: '等待审批',
+      },
+    ],
+  };
+  await writeFile(file, JSON.stringify(snapshot));
+  const access = createLocalAccess(root);
+  const stream = exchange(context, API + '/stream');
+  await access(stream.request, stream.response, assert.fail);
+  assert.match(stream.chunks[0], /^data: /);
+  assert.deepEqual(JSON.parse(stream.chunks[0].slice(6)), snapshot);
 });
 
 test('两个接口均拒绝跨站访问、非本机连接和写请求', async (context) => {

@@ -34,8 +34,10 @@ const RunDetail: React.FC<RunDetailProps> = ({ run, live }) => (
       </header>
       <div>{run.message || '（空消息）'}</div>
     </section>
+    {/* 有回复时先展示飞书结果，避免长任务的命令和补丁把回复挤到页面底部。 */}
+    {run.reply && <Reply run={run} live={live} />}
     <Timeline run={run} live={live} />
-    <Reply run={run} live={live} />
+    {!run.reply && <Reply run={run} live={live} />}
   </article>
 );
 

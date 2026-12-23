@@ -8,13 +8,8 @@ import type { ActivityTrace, BotActivity } from '../core/bot-activity.js';
 import { developmentChecks, type BotConfig } from '../core/bot-registry.js';
 import { parseCommand, parseCliRequest } from '../core/command-parser.js';
 import type { Session, SessionManager } from '../core/session-manager.js';
-import {
-  answerContinuation,
-  answerNeedsContinuation,
-  buildTaskCard,
-  splitLongText,
-} from '../im/card.js';
-import { FEISHU_TEXT_LIMIT, type Bot, type IncomingMessage } from '../im/lark.js';
+import { buildTaskCard, sendAnswerContinuation } from '../im/card.js';
+import type { Bot, IncomingMessage } from '../im/lark.js';
 import { resolveMentions } from '../im/message-parser.js';
 import { markSessionIdle } from './session-view.js';
 
@@ -134,10 +129,7 @@ async function runTask(
       cardId,
       buildTaskCard({ title, status: 'success', detail: '执行完成', answer }),
     );
-    if (answerNeedsContinuation(answer)) {
-      for (const chunk of splitLongText(answerContinuation(answer), FEISHU_TEXT_LIMIT))
-        if (!(await reply(chunk))) throw new Error('飞书未返回续发消息标识');
-    }
+    await sendAnswerContinuation(answer, reply);
     trace?.finish('succeeded', 'sent', '飞书已确认回传');
   } catch {
     // 回复已经生成时不改写原卡片或重发，以免重复回复或覆盖已成功送达的内容。

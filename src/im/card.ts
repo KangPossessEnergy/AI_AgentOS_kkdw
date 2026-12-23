@@ -91,6 +91,7 @@ const STATUS_STYLE = {
 
 const COMPACT_ANSWER_LENGTH = 900;
 const MAX_CARD_ANSWER_LENGTH = 6_000;
+export const FEISHU_TEXT_LIMIT = 3_000;
 const RUNNING_ACTIVITY_LIMIT = 3;
 const FINISHED_ACTIVITY_LIMIT = 8;
 
@@ -145,7 +146,8 @@ function markdownSplitIndex(text: string, maxLength: number): number {
   const paragraph = text.lastIndexOf('\n\n', maxLength);
   if (paragraph >= maxLength * 0.55) return paragraph;
   const line = text.lastIndexOf('\n', maxLength);
-  return line >= maxLength * 0.55 ? line : maxLength;
+  if (line >= maxLength * 0.55) return line;
+  return /[\uD800-\uDBFF]/.test(text[maxLength - 1]) ? maxLength - 1 : maxLength;
 }
 
 function closeOpenFence(markdown: string): string {
@@ -1236,17 +1238,28 @@ export function answerContinuation(answer: string): string {
   return answer.slice(markdownSplitIndex(answer, MAX_CARD_ANSWER_LENGTH));
 }
 
-export function splitLongText(text: string, maxLength = 4_000): string[] {
+export function splitLongText(text: string, maxLength = FEISHU_TEXT_LIMIT): string[] {
+  if (maxLength < 2) throw new Error('消息分段至少需要两个字符');
   const chunks: string[] = [];
   let remaining = text;
   while (remaining.length > maxLength) {
-    const newline = remaining.lastIndexOf('\n', maxLength);
-    const splitAt = newline > maxLength / 2 ? newline : maxLength;
-    chunks.push(remaining.slice(0, splitAt).trim());
-    remaining = remaining.slice(splitAt).trim();
+    const splitAt = markdownSplitIndex(remaining, maxLength);
+    chunks.push(remaining.slice(0, splitAt));
+    remaining = remaining.slice(splitAt);
   }
   if (remaining) chunks.push(remaining);
   return chunks;
+}
+
+// 每段都取得消息标识后，看板才能把整条回复标记为已送达。
+export async function sendAnswerContinuation(
+  answer: string,
+  send: (chunk: string) => Promise<string | undefined>,
+): Promise<void> {
+  if (!answerNeedsContinuation(answer)) return;
+  for (const chunk of splitLongText(answerContinuation(answer))) {
+    if (!(await send(chunk))) throw new Error('飞书未返回续发消息标识');
+  }
 }
 
 type UpdateCard = (card: CardJson) => Promise<void>;

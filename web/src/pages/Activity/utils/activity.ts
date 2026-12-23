@@ -9,8 +9,10 @@ export const STATUS_LABELS = {
   received: '已接收',
   running: '执行中',
   replying: '回传中',
+  waiting: '等待确认',
   succeeded: '已完成',
   failed: '失败',
+  cancelled: '已取消',
   interrupted: '已中断',
   handled: '已处理',
 } satisfies Record<ActivityRun['status'], string>;
@@ -71,11 +73,12 @@ export const filterRuns = (runs: ActivityRun[], query: string, status: string): 
 
 /**
  * 沿用工作台的状态标签颜色，原始状态名称仍单独显示。
- * @param status - 单机器人运行状态。
+ * @param status - 当前飞书记录的运行状态。
  * @returns 与共享标签对应的样式类。
  */
 export const statusClass = (status: ActivityRun['status']): string => {
   if (status === 'handled' || status === 'succeeded') return 'status succeeded';
   if (status === 'failed' || status === 'interrupted') return 'status failed';
+  if (status === 'cancelled') return 'status';
   return 'status running';
 };

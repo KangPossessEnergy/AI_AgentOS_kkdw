@@ -11,8 +11,7 @@ import {
   type IncomingDocumentComment,
 } from './im/lark.js';
 import {
-  answerContinuation,
-  answerNeedsContinuation,
+  sendAnswerContinuation,
   buildClarificationCard,
   buildProductSpecApprovalCard,
   buildClarificationSupersededCard,
@@ -21,7 +20,6 @@ import {
   buildScheduleCreatedCard,
   buildScheduleListCard,
   buildApprovalCard,
-  splitLongText,
   ThrottledCardUpdater,
 } from './im/card.js';
 import { resolveMentions, extractResourceKeys } from './im/message-parser.js';
@@ -72,6 +70,11 @@ import {
 } from './app/card-action-handler.js';
 import { assertProductSpecDocuments } from './app/product-spec-documents.js';
 import { executeCli } from './app/cli-execution.js';
+import {
+  observeDirectReplies,
+  recordDelivery,
+  startDeveloperActivity,
+} from './app/developer-activity.js';
 import { handleSessionCommand } from './app/command-handler.js';
 import { sendResultNotification } from './app/notification-service.js';
 import { markSessionIdle } from './app/session-view.js';
@@ -178,8 +181,10 @@ async function startConfiguredBot(
   config: BotConfig,
   collaborationService: CollaborationService,
 ): Promise<void> {
+  const activity = await startDeveloperActivity(config, process.env);
   const startedBot = startBot({
     botId: config.id,
+    onConnection: activity?.connection,
     appId: config.appId,
     appSecret: config.appSecret,
     onCardAction: createCardActionHandler({
@@ -249,11 +254,17 @@ async function startConfiguredBot(
       const ownerUnionId = collaboration?.ownerUnionId
         ?? (botSender ? undefined : msg.senderUnionId);
       const hasThread = !!msg.threadId || !!msg.rootId;
+      // 实况展示飞书原文或卡片中的选择，不能把团队提示词和附件绝对路径写到看板。
+      const store = msg.senderType === 'user' ? activity : undefined;
+      const visibleMessage = resume
+        ? resume.flow.answers.map(({ prompt, answer }) => prompt + ' ' + answer).join('\n')
+        : resolved || (msg.messageType === 'file' ? '（文件）' : '（图片）');
+      const direct = observeDirectReplies(bot, store, visibleMessage);
       // 卡片答案仅作为本轮输入，不再解析原消息中的命令或重复下载附件。
       const command = resume ? undefined : parseCommand(resolved);
       const cliRequest = resume ? undefined : parseCliRequest(resolved);
       if (cliRequest && !cliRequest.prompt) {
-        await bot.reply(
+        await direct.reply(
           msg.messageId,
           `请在 /${cliRequest.cliId} 后面写下任务，例如：/${cliRequest.cliId} 检查项目状态`,
           hasThread,
@@ -285,7 +296,7 @@ async function startConfiguredBot(
             operatorUnionId: msg.senderUnionId,
           })
         ) {
-          await bot.reply(msg.messageId, '只有任务发起人可以补充本次开发需求。', hasThread);
+          await direct.reply(msg.messageId, '只有任务发起人可以补充本次开发需求。', hasThread);
           return;
         }
       }
@@ -331,7 +342,7 @@ async function startConfiguredBot(
             scheduler,
             config,
             msg,
-            bot,
+            bot: direct,
             session,
             cliAdapter,
             command,
@@ -342,7 +353,7 @@ async function startConfiguredBot(
       if (commandOutcome === 'handled') return;
 
       if (session.status === 'closed') {
-        await bot.reply(
+        await direct.reply(
           msg.messageId,
           '这个话题的会话已经关闭，请新开一个话题继续。',
           hasThread,
@@ -350,7 +361,7 @@ async function startConfiguredBot(
         return;
       }
       if (!isNew && session.status === 'creating') {
-        await bot.reply(
+        await direct.reply(
           msg.messageId,
           '当前会话正在准备，请稍后再追问。',
           hasThread,
@@ -358,7 +369,7 @@ async function startConfiguredBot(
         return;
       }
       if (!resume && session.status === 'active') {
-        await bot.reply(
+        await direct.reply(
           msg.messageId,
           '当前会话还在执行，请等任务结束后再追问。',
           hasThread,
@@ -394,6 +405,7 @@ async function startConfiguredBot(
         ownerOpenId,
       };
       activeRuns.set(session.id, activeRun);
+      const trace = store?.receive(visibleMessage, session.workspaceDir);
       if (pendingClarification) {
         clarificationFlows.delete(pendingClarification.token);
         if (pendingClarification.cardMessageId) {
@@ -433,6 +445,7 @@ async function startConfiguredBot(
       }
       if (resources.length && config.id === 'developer1' && !botSender) {
         const files = resources.map(({ type, key }) => downloads.get(type + ':' + key) ?? null);
+        trace?.step('notice', `飞书附件已下载 ${files.filter(Boolean).length} / ${files.length}`);
         taskText += `\n\n本条消息的附件按原顺序排列，null 表示下载失败。按需读取，勿猜测或搜索其他附件。\n${JSON.stringify(files)}`;
       }
       const prompt = buildBotPrompt(
@@ -460,6 +473,7 @@ async function startConfiguredBot(
           hasThread,
         );
       } catch (error) {
+        trace?.finish('failed', 'failed', '无法发送任务卡片，未启动执行');
         if (activeRuns.get(session.id)?.controller === run)
           activeRuns.delete(session.id);
         await markSessionIdle(sessions, session.id);
@@ -467,6 +481,7 @@ async function startConfiguredBot(
       }
 
       if (!cardId) {
+        trace?.finish('failed', 'failed', '飞书未返回任务卡片标识，未启动执行');
         console.error('[卡片] 响应里没有 message_id，无法继续更新');
         if (activeRuns.get(session.id)?.controller === run)
           activeRuns.delete(session.id);
@@ -475,6 +490,7 @@ async function startConfiguredBot(
       }
       console.log(`[卡片] 已发送 message_id=${cardId} inThread=${hasThread}`);
 
+      trace?.started(cliAdapter.displayName);
       const progress = new TaskProgressTracker(
         Date.now,
         contextWindows.get(session.id),
@@ -527,6 +543,7 @@ async function startConfiguredBot(
             run.signal,
             ['request_approval'],
             (event) => {
+              trace?.onEvent(event);
               if (
                 event.type !== 'tool_start' &&
                 event.type !== 'tool_end' &&
@@ -594,7 +611,18 @@ async function startConfiguredBot(
             }
             await markSessionIdle(sessions, session.id);
             try {
-              await cardUpdater.finish(buildClarificationCard({ flow }));
+              const question = flow.request.questions[0];
+              const summary = [
+                flow.request.title,
+                flow.request.intro,
+                question.prompt,
+                ...question.options.map((option) => option.label),
+              ]
+                .filter(Boolean)
+                .join('\n');
+              await recordDelivery(trace, 'waiting', summary, () =>
+                cardUpdater.finish(buildClarificationCard({ flow })),
+              );
             } catch (error) {
               if (flow.developerTask) clarificationFlows.delete(flow.token);
               throw error;
@@ -629,6 +657,7 @@ async function startConfiguredBot(
                 run.signal,
                 [],
                 (event) => {
+                  trace?.onEvent(event);
                   if (
                     event.type !== 'tool_start'
                     && event.type !== 'tool_end'
@@ -704,7 +733,9 @@ async function startConfiguredBot(
                 : undefined,
               request: productSpecRequest,
             });
-            await cardUpdater.finish(buildProductSpecApprovalCard(flow));
+            await recordDelivery(trace, 'waiting', '产品方案待确认', () =>
+              cardUpdater.finish(buildProductSpecApprovalCard(flow)),
+            );
             await sendResultNotification({
               bot,
               replyToMessageId: msg.messageId,
@@ -740,7 +771,9 @@ async function startConfiguredBot(
               activeRuns.delete(session.id);
             }
             await markSessionIdle(sessions, session.id);
-            await cardUpdater.finish(buildApprovalCard(flow));
+            await recordDelivery(trace, 'waiting', '等待审批：' + approvalRequest.operation, () =>
+              cardUpdater.finish(buildApprovalCard(flow)),
+            );
             await sendResultNotification({
               bot,
               replyToMessageId: msg.messageId,
@@ -776,30 +809,43 @@ async function startConfiguredBot(
             return;
           }
           const snapshot = progress.snapshot();
-          await cardUpdater.finish(isCompacting
-            ? buildSessionNoticeCard({
-              title: finalResult.answer ? '暂时无需整理' : '上下文已整理',
-              template: finalResult.answer ? 'grey' : 'green',
-              detail: finalResult.answer || [
+          if (!isCompacting) trace?.cardStats(snapshot, finalResult.stats);
+          const answer = isCompacting
+            ? finalResult.answer ||
+              [
                 `${cliAdapter.displayName} 已在当前 CLI 会话内完成原生压缩。`,
                 'CLI 会话 ID 保持不变，下一条任务会继续使用整理后的上下文。',
-              ].join('\n\n'),
-            })
-            : buildTaskCard({
-              title: taskCardTitle,
-              status: 'success',
-              detail: '执行完成',
-              progress: snapshot,
-              answer: finalResult.answer,
-              stats: finalResult.stats,
-            }));
-          if (!isCompacting && answerNeedsContinuation(finalResult.answer)) {
-            for (const chunk of splitLongText(
-              answerContinuation(finalResult.answer),
-            )) {
-              await bot.reply(msg.messageId, chunk, hasThread);
-            }
+              ].join('\n\n')
+            : finalResult.answer;
+          if (trace && cliSessionId && cliAdapter.id === 'codex' && !isCompacting) {
+            const prefix = prompt.slice(0, prompt.length - taskText.length);
+            void trace.completePatches(cliSessionId, prefix, taskText).catch(() => {
+              console.warn('[看板] 未能补齐本轮文件变更，保留实时记录');
+            });
           }
+          await recordDelivery(trace, 'succeeded', answer, async () => {
+            await cardUpdater.finish(
+              isCompacting
+                ? buildSessionNoticeCard({
+                    title: finalResult.answer ? '暂时无需整理' : '上下文已整理',
+                    template: finalResult.answer ? 'grey' : 'green',
+                    detail: answer,
+                  })
+                : buildTaskCard({
+                    title: taskCardTitle,
+                    status: 'success',
+                    detail: '执行完成',
+                    progress: snapshot,
+                    answer,
+                    stats: finalResult.stats,
+                  }),
+            );
+            if (!isCompacting) {
+              await sendAnswerContinuation(answer, (chunk) =>
+                bot.reply(msg.messageId, chunk, hasThread),
+              );
+            }
+          });
           console.log(
             `[CLI] ${cliAdapter.id} 完成 session_id=${result.sessionId ?? '(无)'}`,
           );
@@ -896,18 +942,21 @@ async function startConfiguredBot(
           clearInterval(progressHeartbeat);
           if (run.signal.aborted) {
             console.log('[CLI] 任务已取消');
-            await cardUpdater.finish(
-              buildTaskCard({
-                title: taskCardTitle,
-                status: 'cancelled',
-                detail:
-                  activeRun.cancelMode === 'close'
-                    ? '本次任务已停止，当前会话已经关闭。'
-                    : isCompacting
-                      ? '整理已停止，当前 CLI 会话没有改变。'
-                      : '本次任务已停止。你可以继续在当前话题里提问。',
-                progress: progress.snapshot(),
-              }),
+            const detail =
+              activeRun.cancelMode === 'close'
+                ? '本次任务已停止，当前会话已经关闭。'
+                : isCompacting
+                  ? '整理已停止，当前 CLI 会话没有改变。'
+                  : '本次任务已停止。你可以继续在当前话题里提问。';
+            await recordDelivery(trace, 'cancelled', detail, () =>
+              cardUpdater.finish(
+                buildTaskCard({
+                  title: taskCardTitle,
+                  status: 'cancelled',
+                  detail,
+                  progress: progress.snapshot(),
+                }),
+              ),
             );
             await sendResultNotification({
               bot,
@@ -921,16 +970,19 @@ async function startConfiguredBot(
           }
           const message = (error as Error).message;
           console.error('[CLI] 执行失败:', message);
-          await cardUpdater.finish(
-            buildTaskCard({
-              title: taskCardTitle,
-              status: 'failed',
-              detail: isCompacting
-                ? '上下文整理失败，当前 CLI 会话没有改变。'
-                : '执行没有完成。你可以调整指令后，在当前话题里重试。',
-              technicalDetail: message,
-              progress: progress.snapshot(),
-            }),
+          const detail = isCompacting
+            ? '上下文整理失败，当前 CLI 会话没有改变。'
+            : '执行没有完成。你可以调整指令后，在当前话题里重试。';
+          await recordDelivery(trace, 'failed', detail, () =>
+            cardUpdater.finish(
+              buildTaskCard({
+                title: taskCardTitle,
+                status: 'failed',
+                detail,
+                technicalDetail: message,
+                progress: progress.snapshot(),
+              }),
+            ),
           );
           await sendResultNotification({
             bot,
@@ -958,7 +1010,7 @@ async function startConfiguredBot(
     },
   });
   const identity = await startedBot.getIdentity();
-  const botRuntime = { config, bot: startedBot, identity };
+  const botRuntime = { config, bot: startedBot, identity, activity };
   botRuntimes.set(config.id, botRuntime);
   persistBotIdentities();
   if (config.skills.includes('lark-drive')) {

@@ -3,7 +3,7 @@ import { config as readEnv } from 'dotenv';
 import { join, resolve } from 'node:path';
 
 import { createSingleBotHandler } from './app/single-bot.js';
-import { BotActivity } from './core/bot-activity.js';
+import { startDeveloperActivity } from './app/developer-activity.js';
 import { loadSingleBot } from './core/bot-registry.js';
 import { SessionManager } from './core/session-manager.js';
 import { JsonSessionStore } from './core/session-store.js';
@@ -22,23 +22,7 @@ await ensureWorkspaceDirectory(config.workspaceDir);
 const sessions = await SessionManager.open({
   store: new JsonSessionStore(join('data', 'single', config.id, 'sessions.json')),
 });
-// 只有单独运行的 developer1 记录看板事件。看板不可用时仍正常处理飞书任务。
-let activity: BotActivity | undefined;
-if (config.id === 'developer1') {
-  try {
-    const secrets = Object.entries(env)
-      .filter(([key]) => /SECRET|TOKEN|PASSWORD|API_KEY|WEBHOOK|APP_ID/.test(key))
-      .map(([, value]) => value ?? '');
-    activity = await BotActivity.open(
-      join('data', 'single', config.id, 'activity.json'),
-      secrets,
-      config.workspaceDir,
-    );
-    activity.start();
-  } catch {
-    console.warn('[看板] 无法打开运行记录，本次仅处理飞书消息');
-  }
-}
+const activity = await startDeveloperActivity(config, env);
 console.log(`[Bot ${id}] 工作区：${config.workspaceDir}，仅响应新的用户 @，定时任务已隔离`);
 const bot = startBot({
   botId: id,

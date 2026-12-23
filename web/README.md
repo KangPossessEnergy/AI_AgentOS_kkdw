@@ -28,7 +28,7 @@ web/
 ├── docs/                        前端技术架构图和专项文档
 ├── public/                      机器人图标和页头插画
 ├── server/                      本地文件读取、字段筛选和构建预览服务
-│   ├── activity.ts              校验单机器人快照和心跳
+│   ├── activity.ts              校验团队与独立入口共用的开发者快照和心跳
 │   └── activity-stream.ts       多标签页共享的 SSE 实时推送
 ├── src/
 │   ├── app.ts                   中文区域设置与主题

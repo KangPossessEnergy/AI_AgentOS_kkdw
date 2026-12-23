@@ -1,5 +1,5 @@
 /**
- * 展示模型最终回复，单独核对是否成功回传到飞书。
+ * 展示本轮确认事项、取消说明或最终回复，单独核对飞书回传情况。
  * @author Codex
  * @date 2026-12-21
  */
@@ -12,6 +12,8 @@ import { DELIVERY_LABELS } from '../../utils/activity';
 
 // 尚未生成回答时根据执行状态给出当前阶段。
 const pendingText = ({ run, live }: RunDetailProps): string => {
+  if (run.status === 'waiting') return '本轮等待用户确认。';
+  if (run.status === 'cancelled') return '本轮已取消。';
   if (run.finishedAt) return '这条记录没有最终回复。';
   if (!live) return '实时同步中断，等待新的执行结果。';
   return '等待任务完成…';
@@ -23,14 +25,15 @@ const pendingText = ({ run, live }: RunDetailProps): string => {
  * @returns 回复正文和复制反馈。
  */
 const Reply: React.FC<RunDetailProps> = (props) => {
-  const { reply, delivery } = props.run;
+  const { reply, delivery, status } = props.run;
+  const title = status === 'waiting' ? '确认事项' : status === 'cancelled' ? '取消说明' : '最终回复';
 
   return (
-    <section className={styles.reply} aria-label="最终回复">
+    <section className={styles.reply} aria-label={title}>
       <header>
-        <h2>最终回复</h2>
+        <h2>{title}</h2>
         <span data-delivery={delivery}>{DELIVERY_LABELS[delivery]}</span>
-        {reply && <CopyButton content={reply} label="复制最终回复" />}
+        {reply && <CopyButton content={reply} label={`复制${title}`} />}
       </header>
       {reply ? (
         <div className={styles.answer}>{reply}</div>

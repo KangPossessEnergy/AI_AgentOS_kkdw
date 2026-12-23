@@ -8,11 +8,16 @@ import assert from 'node:assert/strict';
 import { act, renderHook } from '@testing-library/react';
 
 import { installBrowser } from './browser';
-import { matchRun } from '../src/utils/dashboard';
 import { useDashboard } from '../src/hooks/use-dashboard';
-import { filterRuns } from '../src/pages/Activity/utils/activity';
+import { matchRun, summarize } from '../src/utils/dashboard';
 import { FEISHU_TASK, workspaceRows } from '../src/utils/activity';
 import type { ActivityRun, ActivitySnapshot } from '../src/types/Activity';
+import {
+  statusClass,
+  filterRuns,
+  STATUS_LABELS,
+  DELIVERY_LABELS,
+} from '../src/pages/Activity/utils/activity';
 
 const ACTIVE: ActivityRun = {
   id: '22f7deec-0000-4228-9183-3041c547be07',
@@ -111,4 +116,32 @@ test('本地历史关联 developer1，过滤机器人直接回复，消息、步
   assert.equal(filterRuns(runs, '前端', 'running').length, 1);
   assert.equal(filterRuns(runs, '检查测试', '').length, 3);
   assert.equal(filterRuns(runs, '成功回传', '')[0].id, 'failed');
+});
+
+test('等待确认和取消可单独筛选，与已处理消息一起保留在实况并排除出任务统计', () => {
+  const run = { ...ACTIVE, finishedAt: '2026-12-21T03:40:03.000Z', delivery: 'sent' as const };
+  const runs: ActivityRun[] = [
+    { ...run, id: 'waiting', status: 'waiting', reply: '请选择添加位置' },
+    { ...run, id: 'cancelled', status: 'cancelled', reply: '已停止' },
+    { ...run, id: 'handled', status: 'handled', reply: '内置命令' },
+    { ...run, id: 'history', source: 'history', status: 'waiting', delivery: 'unknown', reply: '审批' },
+    { ...run, id: 'done', status: 'succeeded' },
+  ];
+
+  assert.equal(STATUS_LABELS.waiting, '等待确认');
+  assert.equal(STATUS_LABELS.cancelled, '已取消');
+  assert.doesNotMatch(statusClass('waiting'), /succeeded|failed/);
+  assert.doesNotMatch(statusClass('cancelled'), /succeeded|failed|running/);
+  assert.deepEqual(filterRuns(runs, '位置', 'waiting'), [runs[0]]);
+  assert.deepEqual(filterRuns(runs, '', 'cancelled'), [runs[1]]);
+  assert.deepEqual(filterRuns(runs, '', 'handled'), [runs[2]]);
+  const history = filterRuns(runs, '审批', 'waiting')[0];
+  assert.equal(DELIVERY_LABELS[history.delivery], '回传未确认');
+
+  const rows = workspaceRows({ agents: [], schedules: [], runs: [] }, runs);
+  assert.deepEqual(
+    rows.map((row) => row.activityId),
+    ['done'],
+  );
+  assert.deepEqual(summarize(rows), { total: 1, failures: 0, success: 100, average: 3 });
 });

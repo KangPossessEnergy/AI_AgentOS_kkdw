@@ -1,5 +1,5 @@
 /**
- * 单机器人运行记录。保存脱敏后的消息、工具操作、补丁和回复，不记录系统提示词及工具输出。
+ * 单任务开发者的运行记录。保存脱敏后的消息、工具操作、补丁和回复，不记录系统提示词及工具输出。
  */
 import { randomUUID } from 'node:crypto';
 import { dirname } from 'node:path';
@@ -7,7 +7,8 @@ import { mkdir, readFile, rename, utimes, writeFile } from 'node:fs/promises';
 
 import { cleanDetails, type ActivityDetails } from './activity-details.js';
 import { mergeTurnDetails, recordedTurns } from './turn-details.js';
-import type { CliEvent } from '../cli/types.js';
+import type { CliEvent, CliRunStats } from '../cli/types.js';
+import type { TaskProgressSnapshot } from './task-progress.js';
 import type { ActivityRun, ActivitySnapshot, ActivityStep } from '../../shared/activity.js';
 
 export type { ActivityRun, ActivitySnapshot, ActivityStep };
@@ -25,7 +26,7 @@ export function createRedactor(secrets: string[]) {
     let text = input;
     for (const secret of values) text = text.replaceAll(secret, '[已隐藏]');
     text = text
-      .replace(/\b(?:ou|oc|om|omt|on|cli)_[a-zA-Z0-9_-]{8,}\b/g, '[标识已隐藏]')
+      .replace(/\b(?:ou|oc|om|omt|on|cli|img_v\d+|file_v\d+)_[a-zA-Z0-9_-]{8,}\b/g, '[标识已隐藏]')
       .replace(/\b(?:Bearer\s+[\w.=/-]+|sk-[\w-]{10,})/gi, '[凭据已隐藏]')
       .replace(
         /(["']?[\w.-]{0,64}(?:password|secret|token|api[_-]?key)["']?\s*[:=]\s*)("[^"]*"|'[^']*'|[^\s,;]+)/gi,
@@ -48,6 +49,9 @@ function cleanRun(run: ActivityRun, redact: Redact, workspaceDir: string): Activ
     status,
     delivery,
     source,
+    toolCount: run.toolCount,
+    cardDurationMs: run.cardDurationMs,
+    totalTokens: run.totalTokens,
     message: redact(run.message),
     reply: run.reply === undefined ? undefined : redact(run.reply),
     steps: run.steps.slice(-MAX_STEPS).map(({ at, kind, text, ...details }) => ({
@@ -81,9 +85,10 @@ export class ActivityTrace {
     return step;
   }
 
-  started(): void {
+  started(engine = 'Codex'): void {
     this.run.status = 'running';
-    this.step('started', '已发送任务卡片，正在启动 Codex');
+    this.run.toolCount = 0;
+    this.step('started', '已发送任务卡片，正在启动 ' + engine);
   }
 
   // item.completed 有时才带变更清单和退出码，按工具 ID 更新，不让命令重复出现。
@@ -130,6 +135,7 @@ export class ActivityTrace {
     if (event.type === 'session') this.step('notice', 'Codex 已接入话题会话');
     if (event.type === 'turn_started') this.step('progress', 'Codex 开始处理本轮任务');
     if (event.type === 'tool_start') {
+      this.run.toolCount = (this.run.toolCount ?? 0) + 1;
       const details = cleanDetails(
         { ...event, outcome: 'running' },
         this.workspaceDir,
@@ -143,7 +149,16 @@ export class ActivityTrace {
     }
   };
 
+  // 终卡与看板共用同一时刻的统计，不把飞书回传等待计入卡片耗时。
+  cardStats(progress: TaskProgressSnapshot, stats?: CliRunStats): void {
+    if (this.run.finishedAt) return;
+    this.run.toolCount = progress.toolCount;
+    this.run.cardDurationMs = stats?.durationMs ?? progress.elapsedMs;
+    this.run.totalTokens = stats?.totalTokens;
+  }
+
   generated(reply: string): void {
+    if (this.run.finishedAt) return;
     this.run.status = 'replying';
     this.run.reply = this.redact(reply);
     // 某些 CLI 版本不提供 phase，最后一条公开消息与最终答案相同，只展示一次。
@@ -153,18 +168,19 @@ export class ActivityTrace {
   }
 
   finish(
-    status: 'succeeded' | 'failed' | 'handled',
+    status: 'succeeded' | 'failed' | 'handled' | 'waiting' | 'cancelled',
     delivery: ActivityRun['delivery'],
     text: string,
     reply?: string,
   ): void {
+    if (this.run.finishedAt) return;
     for (const tool of this.tools.values()) tool.outcome = 'unknown';
     this.tools.clear();
     if (reply !== undefined) this.run.reply = this.redact(reply);
     this.run.finishedAt = now();
     this.run.delivery = delivery;
     this.run.status = status;
-    this.step(status === 'failed' ? 'error' : 'delivered', text);
+    this.step(status === 'failed' || delivery === 'failed' ? 'error' : 'delivered', text);
   }
 }
 
@@ -271,7 +287,7 @@ export class BotActivity {
     this.changed();
   };
 
-  receive(message: string): ActivityTrace {
+  receive(message: string, workspaceDir = this.workspaceDir): ActivityTrace {
     const record: ActivityRun = {
       id: randomUUID(),
       receivedAt: now(),
@@ -283,7 +299,7 @@ export class BotActivity {
     };
     this.snapshot.runs.unshift(record);
     this.snapshot.runs.splice(MAX_RUNS);
-    const trace = new ActivityTrace(record, this.redact, this.changed, this.workspaceDir);
+    const trace = new ActivityTrace(record, this.redact, this.changed, workspaceDir);
     trace.step('received', '收到飞书消息');
     return trace;
   }

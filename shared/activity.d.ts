@@ -38,10 +38,22 @@ export interface ActivityStep {
 export interface ActivityRun {
   id: string; // 本地生成的 UUID，不使用飞书消息或会话标识
   receivedAt: string;
-  finishedAt?: string; // 任务结束前可以为空
+  finishedAt?: string; // 本轮结束时间，等待确认时不包含用户作答时间
   message: string;
   reply?: string; // 已生成的回复，不代表飞书已成功接收
-  status: 'received' | 'running' | 'replying' | 'succeeded' | 'failed' | 'interrupted' | 'handled';
+  toolCount?: number; // 保留实际调用总数，步骤达到上限后不从剩余的步骤倒推
+  cardDurationMs?: number; // 仅记录有真实计时依据的飞书任务卡耗时
+  totalTokens?: number; // 和卡片一致的累计用量
+  status:
+    | 'received'
+    | 'running'
+    | 'replying'
+    | 'waiting' // 本轮提出澄清或审批请求，任务仍待确认
+    | 'succeeded'
+    | 'failed'
+    | 'cancelled' // 用户主动停止，与进程中断分开记录
+    | 'interrupted'
+    | 'handled'; // 机器人直接回复，没有执行 Codex
   delivery: 'pending' | 'sent' | 'failed' | 'unknown'; // 无法核实历史回传结果时使用 unknown
   source: 'live' | 'history'; // 实时记录或从既有 Codex 会话恢复的历史
   steps: ActivityStep[];

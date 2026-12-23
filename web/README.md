@@ -6,13 +6,14 @@ Agent OS 在本机保存智能体配置、定时任务和执行结果。看板�
 
 ## 项目定位
 
-看板能独立运行。演示模式在浏览器中模拟任务，本地模式只读已有记录。飞书实况页独立展示单任务开发者收到的消息、执行过程和回复。启动、数据来源和验证步骤见[使用与验证](docs/使用与验证.md)。
+看板能独立运行。演示模式在浏览器中模拟任务，本地模式只读已有记录。飞书实况页独立展示单任务开发者收到的消息、执行过程和回复。Bot 配置页默认读写当前仓库的 `config/bots.json`，也支持打开其他本地配置并保存到所选文件。启动、数据来源和验证步骤见[使用与验证](docs/使用与验证.md)。
 
 ## 技术栈
 
 - Umi 4、React 18 和 TypeScript 负责路由、布局与数据模型。
 - Ant Design、ProForm、ProTable、Less Modules 和 Motion 负责界面与交互，详见[技术架构图](docs/1.技术架构.png)。
 - Axios 请求同源接口，EventSource 订阅运行记录。Node.js 和 Zod 在服务端读取并校验本机快照。
+- Bot 配置页通过本机服务或浏览器文件系统访问 API 保存文件，使用 jsonc-parser 定位改动的字段。
 - Node Test Runner、React Testing Library 和 jsdom 用于离线回归。
 
 ## 前端结构
@@ -24,12 +25,16 @@ web/
 ├── config/
 │   ├── config.ts                Umi 构建与开发插件
 │   ├── routes.ts                业务路由、默认地址与菜单数据
-│   └── local-access.ts          开发服务的本地访问检查和只读接口
+│   └── local-access.ts          开发服务的本机接口中间件
 ├── docs/                        前端技术架构图和专项文档
 ├── public/                      机器人图标和页头插画
-├── server/                      本地文件读取、字段筛选和构建预览服务
+├── server/                      看板数据读取、Bot 配置保存和构建预览服务
+│   ├── local.ts                 本机同源检查、只读数据与配置操作的路由
+│   ├── bot-config.ts            配置摘要、更新字段校验和系统选定文件的临时授权
+│   ├── bot-config-store.ts      配置版本检查与原子写回
 │   ├── activity.ts              校验团队与独立入口共用的开发者快照和心跳
-│   └── activity-stream.ts       多标签页共享的 SSE 实时推送
+│   ├── activity-stream.ts       多标签页共享的 SSE 实时推送
+│   └── workspace-directory.ts   本机系统工作区与 JSON 文件选择器
 ├── src/
 │   ├── app.ts                   中文区域设置与主题
 │   ├── global.less              暖色变量和共享基础样式
@@ -52,14 +57,19 @@ web/
 │   │   │   ├── hooks/           筛选、固定记录和跟随最新消息
 │   │   │   └── utils/           状态文案、时间格式、搜索和 patch.ts 补丁行解析
 │   │   ├── Agents/              智能体列表与累计统计
+│   │   ├── BotConfig/
+│   │   │   ├── components/BotRow/ 单个 Bot 的工作区、引擎、角色和提示词设置
+│   │   │   ├── hooks/           文件切换、未保存标记和目录选择
+│   │   │   └── utils/           浏览器文件句柄读写和表单差异提取
 │   │   ├── Schedules/           任务和收藏列表，共用 components/TaskItem/
 │   │   └── RunHistory/          运行历史与分页，components/RunFilters/ 维护筛选栏
-│   ├── services/                Axios 同源客户端、Dashboard 接口及 Activity 订阅
+│   ├── services/                Axios 同源客户端、Dashboard 数据、BotConfig 配置操作及 Activity 订阅
 │   ├── types/                   看板、账号和实况类型，记录格式共用根目录 shared/activity.d.ts
 │   ├── mock/                    可重复生成的演示数据
 │   └── utils/
 │       ├── index.ts             URL 参数、GUID、日期与时长格式化
 │       ├── http.ts              HTTP 请求与业务回执校验
+│       ├── bot-config.ts        看板与本机服务共用的配置校验和 JSON 字段更新
 │       ├── integration-access.ts 联调状态与只读原因
 │       ├── local-storage.ts     账号缓存与看板偏好
 │       ├── mitt.ts              跨组件事件总线

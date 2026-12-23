@@ -9,6 +9,7 @@ import {
   Bot,
   CalendarClock,
   ChevronsUpDown,
+  FileCog,
   History,
   LayoutDashboard,
   Radio,
@@ -20,12 +21,13 @@ import {
 import AgentLinks from './AgentLinks';
 import styles from '../../index.less';
 import type { LeftProps } from './types';
-import { ACTIVITY_PATH, menuData } from '../../../../config/routes';
+import { ACTIVITY_PATH, BOT_CONFIG_PATH, menuData } from '../../../../config/routes';
 
 const ICONS = {
   activity: Radio,
   home: LayoutDashboard,
   agents: Bot,
+  botConfig: FileCog,
   tasks: CalendarClock,
   history: History,
   saved: Star,
@@ -117,15 +119,18 @@ const Profile: React.FC<ProfileProps> = ({ username, source, openSettings }) => 
 );
 
 /**
- * 飞书实况始终使用本机数据，进入该页时隐藏演示团队。
+ * 飞书实况隐藏演示团队，Bot 配置只展示本地文件来源，不提供团队快捷入口。
  * @param props - 当前工作区、菜单关闭操作与设置入口。
  * @returns 主导航、团队快捷入口和当前空间信息。
  */
 const Left: React.FC<LeftProps> = ({ context, closeRef, closeMenu, openSettings }) => {
   const { pathname } = useLocation();
   const isActivity = pathname === ACTIVITY_PATH;
+  const isBotConfig = pathname === BOT_CONFIG_PATH;
   const { username, isDemo } = context.workspace;
-  const source = isActivity ? '本地实况 · 只读' : isDemo ? '演示数据' : '本地数据 · 只读';
+  const workspaceSource = isDemo ? '演示数据' : '本地数据 · 只读';
+  const source = isBotConfig ? '本地配置文件' : isActivity ? '本地实况 · 只读' : workspaceSource;
+  const showTeam = !isBotConfig && (!isActivity || !isDemo);
   return (
     <aside className={styles.sidebar} id="workspace-sidebar">
       <div className={styles.brand}>
@@ -143,7 +148,7 @@ const Left: React.FC<LeftProps> = ({ context, closeRef, closeMenu, openSettings 
       </div>
       <div className={styles.sideScroll}>
         <Navigation pathname={pathname} closeMenu={closeMenu} />
-        {(!isActivity || !isDemo) && <AgentLinks context={context} />}
+        {showTeam && <AgentLinks context={context} />}
       </div>
       <Profile username={username} source={source} openSettings={openSettings} />
     </aside>

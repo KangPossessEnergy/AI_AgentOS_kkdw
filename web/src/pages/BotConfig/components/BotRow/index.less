@@ -1,0 +1,145 @@
+/**
+ * 工作区路径占用剩余宽度，长路径在输入框内滚动。
+ * @author Codex
+ * @date 2026-12-23
+ */
+.row {
+  padding: 20px 24px;
+  border-top: 1px solid var(--line);
+
+  :global(.ant-form-item) {
+    margin-bottom: 0;
+    min-width: 0;
+  }
+
+  :global(.ant-form-item-label) > label {
+    color: var(--text);
+    font-size: 13px;
+  }
+
+  :global(.select) {
+    width: 100%;
+    select {
+      height: 40px;
+    }
+  }
+
+  :global(.ant-input-affix-wrapper) {
+    padding: 3px 4px 3px 12px;
+
+    input {
+      font-family: ui-monospace, Menlo, monospace;
+      font-size: 13px;
+    }
+    button {
+      color: var(--brand);
+      background: var(--tint);
+      font-size: 13px;
+      gap: 5px;
+      padding-inline: 10px;
+      border-radius: 7px;
+    }
+  }
+}
+
+.main {
+  display: grid;
+  grid-template-columns: minmax(150px, 19%) minmax(0, 1fr) 124px auto;
+  align-items: start;
+  gap: 18px;
+}
+
+.main[data-repository='true'] {
+  grid-template-columns: minmax(150px, 19%) minmax(0, 1fr) 124px;
+}
+
+.identity {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+  padding-top: 23px;
+
+  div {
+    min-width: 0;
+  }
+  strong,
+  span {
+    display: block;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  strong {
+    font-size: 15px;
+    color: var(--ink);
+  }
+  span {
+    font-size: 12px;
+    color: var(--muted);
+  }
+  i {
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    margin-left: 6px;
+    background: var(--brand);
+    vertical-align: middle;
+  }
+}
+
+.expand {
+  height: 40px;
+  margin-top: 30px;
+  font-size: 13px;
+  padding-inline: 12px;
+  &[aria-expanded='true'] svg {
+    transform: rotate(180deg);
+  }
+}
+
+.extra:not([hidden]) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: 18px;
+  margin-top: 18px;
+}
+
+/* 小屏先显示成员和更多设置，再让路径输入框占满整行。 */
+@media (max-width: 1040px) {
+  .row {
+    padding: 17px;
+  }
+  .main[data-repository='true'] .identity {
+    grid-column: 1 / -1;
+  }
+  .main,
+  .main[data-repository='true'] {
+    gap: 12px;
+    grid-template-columns: minmax(0, 1fr) 126px;
+  }
+  .identity {
+    padding-top: 0;
+  }
+  .expand {
+    grid-area: 1 / 2;
+    margin: 0;
+    justify-self: end;
+    height: 34px;
+  }
+}
+
+@media (max-width: 600px) {
+  .main,
+  .main[data-repository='true'] {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .main > :global(.ant-form-item) {
+    grid-column: 1 / -1;
+  }
+  .extra:not([hidden]) {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+}

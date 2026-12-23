@@ -11,7 +11,13 @@ import { useDashboard } from '@/hooks/use-dashboard';
 import { historyQuery } from '@/utils/history-query';
 import type { WorkspaceContext } from '@/hooks/use-workspace';
 import type { DialogProps, Panel } from '@/components/WorkspaceDialogs/types';
-import { ACTIVITY_PATH, DEFAULT_PAGE_PATH, HISTORY_PATH, menuData } from '../../../config/routes';
+import {
+  ACTIVITY_PATH,
+  DEFAULT_PAGE_PATH,
+  HISTORY_PATH,
+  hasWorkspaceActions,
+  menuData,
+} from '../../../config/routes';
 
 /** 布局只负责安放菜单、页面和浮层，三者共享同一份工作区数据。 */
 interface WorkspaceNavigation {
@@ -36,7 +42,7 @@ const useShortcuts = (open: DialogProps['open'], closeMenu: () => void): void =>
     const handle = (event: KeyboardEvent): void => {
       if (event.isComposing || event.keyCode === 229) return;
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
-        if (pathname === ACTIVITY_PATH) return;
+        if (!hasWorkspaceActions(pathname)) return;
         event.preventDefault();
         open({ type: 'search' });
       }

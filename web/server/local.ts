@@ -12,13 +12,16 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { createActivityReader } from './activity';
 import { createActivityStream } from './activity-stream';
 import type { DashboardData } from '../src/types/Dashboard';
+import { createWorkspaceDialog, pickBotConfigFile } from './workspace-directory';
+import { agentTitle, BOT_CONFIG_PATH, CONFIG_ACTIONS, createBotConfigHandler } from './bot-config';
 
 // Umi 和预览脚本从 web 目录启动。保留目录分隔符，让相对文件名从仓库根目录解析。
 const ROOT_URL = pathToFileURL(resolve('..') + sep);
 const LOCAL_API_PATH = '/api/dashboard/local';
 const ACTIVITY_PATH = '/api/dashboard/developer1';
 const STREAM_PATH = `${ACTIVITY_PATH}/stream`;
-const DATA_PATHS = new Set([LOCAL_API_PATH, ACTIVITY_PATH, STREAM_PATH]);
+const WORKSPACE_PATH = '/api/dashboard/workspace-directory';
+const DATA_PATHS = new Set([LOCAL_API_PATH, BOT_CONFIG_PATH, ACTIVITY_PATH, STREAM_PATH, WORKSPACE_PATH]);
 const LOOPBACK_ADDRESSES = ['127.0.0.1', '::1', '::ffff:127.0.0.1'];
 const AGENT_ID = z.string().regex(/^[a-z0-9][a-z0-9_-]{0,31}$/);
 const RECORD_ID = z.string().regex(/^[\w-]{1,64}$/);
@@ -40,7 +43,7 @@ const taskName = (prompt: string, taskId: string): string => {
   return `定时任务 · ${taskId.slice(-4)}`;
 };
 
-// 仅展示已启用的智能体。角色描述的开头不是简短职称时，用智能体标识代替。
+// 看板摘要只展示已启用的智能体。
 const AGENTS_SCHEMA = z
   .object({
     bots: z.array(
@@ -55,17 +58,11 @@ const AGENTS_SCHEMA = z
   .transform(({ bots }) =>
     bots
       .filter((bot) => bot.enabled)
-      .map((bot) => {
-        const title = bot.role
-          .split(/[，,。\n]/, 1)[0]
-          .trim()
-          .replace(/^你是/, '');
-        return {
-          id: bot.id,
-          name: /^(?:(?:CEO|CTO|AI|UI|QA) *)?\p{Script=Han}{2,16}$/u.test(title) ? title : bot.id,
-          engine: bot.defaultCli === 'codex' ? 'Codex' : 'Claude',
-        };
-      }),
+      .map((bot) => ({
+        id: bot.id,
+        name: agentTitle(bot.role, bot.id),
+        engine: bot.defaultCli === 'codex' ? 'Codex' : 'Claude',
+      })),
   );
 
 // 规则只用于展示，不在看板中触发调度。超出展示字符范围的表达式仅显示 Cron。
@@ -177,7 +174,12 @@ export const isLocalRequest = (req: IncomingMessage): boolean => {
 };
 
 // 所有数据响应共用访问限制，尤其要在 SSE 发送响应头前完成校验。
-const allowRead = (req: IncomingMessage, res: ServerResponse, isData: boolean): boolean => {
+const allowRequest = (
+  req: IncomingMessage,
+  res: ServerResponse,
+  isData: boolean,
+  action: boolean,
+): boolean => {
   res.removeHeader('Access-Control-Allow-Origin');
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
@@ -188,10 +190,22 @@ const allowRead = (req: IncomingMessage, res: ServerResponse, isData: boolean): 
     res.end(JSON.stringify({ error: '仅允许本机同源访问' }));
     return false;
   }
-  if (req.method !== 'GET') {
+  const method = action ? 'POST' : 'GET';
+  if (req.method !== method) {
     res.statusCode = 405;
-    res.setHeader('Allow', 'GET');
-    res.end(JSON.stringify({ error: '仅支持读取' }));
+    res.setHeader('Allow', method);
+    res.end(JSON.stringify({ error: action ? '仅支持 POST' : '仅支持读取' }));
+    return false;
+  }
+  // 写入和系统文件选择额外要求明确的同源 Origin 与自定义请求头，拒绝普通表单和跨站请求。
+  if (action && (!req.headers.origin || req.headers['x-agent-os-config'] !== 'bot')) {
+    res.statusCode = 403;
+    res.end(JSON.stringify({ error: '请从本机 Bot 配置页操作' }));
+    return false;
+  }
+  if (action && req.headers['content-type']?.split(';')[0].trim().toLowerCase() !== 'application/json') {
+    res.statusCode = 415;
+    res.end(JSON.stringify({ error: '请提交 JSON 格式的配置改动' }));
     return false;
   }
   return true;
@@ -201,20 +215,30 @@ const allowRead = (req: IncomingMessage, res: ServerResponse, isData: boolean): 
 type LocalAccess = (req: IncomingMessage, res: ServerResponse, next: () => void) => Promise<void>;
 
 /**
- * 按服务实例共享实时订阅，允许本机直接打开页面，数据接口只接受通过来源检查的 GET 请求。
+ * 共享实时订阅与文件选择器。看板数据只接受 GET，配置操作单独检查同源 POST。
  * @param root - 服务端指定的仓库根目录，离线测试传入临时目录。
- * @returns 只读本机中间件，未匹配的页面和资源交给下一个中间件。
+ * @param selectWorkspace - 每个服务实例共用一个目录选择器，测试时注入模拟实现。
+ * @param selectFile - 系统 JSON 文件选择器，测试时传入临时文件。
+ * @returns 本机访问中间件，未匹配的页面和资源交给下一个中间件。
  */
-export const createLocalAccess = (root: URL): LocalAccess => {
+export const createLocalAccess = (
+  root: URL,
+  selectWorkspace = createWorkspaceDialog(),
+  selectFile = pickBotConfigFile,
+): LocalAccess => {
+  const botConfig = createBotConfigHandler(root, selectFile);
   const readActivity = createActivityReader(root);
   const subscribe = createActivityStream(readActivity);
 
   return async (req, res, next) => {
     const path = req.url?.split('?', 1)[0] ?? '';
-    const isData = DATA_PATHS.has(path);
+    const action = CONFIG_ACTIONS.has(path);
+    const isData = DATA_PATHS.has(path) || action;
     if (!isData && isLocalConnection(req)) return next();
-    if (!allowRead(req, res, isData)) return;
+    if (!allowRequest(req, res, isData, action)) return;
     if (path === STREAM_PATH) return subscribe(res);
+    if (path === BOT_CONFIG_PATH || action) return botConfig(path, req, res);
+    if (path === WORKSPACE_PATH) return selectWorkspace(req, res);
     try {
       const data = path === ACTIVITY_PATH ? await readActivity() : await loadLocalData(root);
       res.end(JSON.stringify(data));

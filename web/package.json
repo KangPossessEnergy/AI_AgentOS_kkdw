@@ -16,6 +16,7 @@
     "@ant-design/pro-components": "2.8.10",
     "antd": "5.29.3",
     "axios": "1.21.1",
+    "jsonc-parser": "3.3.1",
     "lucide-react": "0.577.0",
     "mitt": "3.0.1",
     "motion": "14.14.0",

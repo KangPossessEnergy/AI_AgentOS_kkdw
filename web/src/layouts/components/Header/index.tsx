@@ -9,7 +9,7 @@ import { Bell, Menu, PanelLeft, Plus, RefreshCw, Search } from 'lucide-react';
 
 import styles from '../../index.less';
 import type { HeaderProps } from './types';
-import { ACTIVITY_PATH } from '../../../../config/routes';
+import { hasWorkspaceActions } from '../../../../config/routes';
 
 // 搜索、通知与主操作共用的工作空间数据。
 type ActionProps = Pick<HeaderProps, 'workspace' | 'open'>;
@@ -74,7 +74,7 @@ const WorkspaceActions: React.FC<ActionProps> = ({ workspace, open }) => {
 };
 
 /**
- * 飞书实况页使用自己的记录筛选和刷新，顶栏只保留导航与标题。
+ * 飞书实况和 Bot 配置的顶栏只保留导航与标题。
  * @param props - 菜单开关、数据来源和弹窗入口。
  * @returns 顶栏和适合当前屏宽的导航控件。
  */
@@ -104,7 +104,7 @@ const Header: React.FC<HeaderProps> = (props) => {
         <Menu size={21} />
       </button>
       <h2>{title}</h2>
-      {pathname !== ACTIVITY_PATH && <WorkspaceActions workspace={workspace} open={open} />}
+      {hasWorkspaceActions(pathname) && <WorkspaceActions workspace={workspace} open={open} />}
     </header>
   );
 };

@@ -1,0 +1,137 @@
+/**
+ * 本地文件选择入口、配置概览和保存操作。
+ * @author Codex
+ * @date 2026-12-23
+ */
+.start {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: clamp(360px, 56vh, 570px);
+  text-align: center;
+  padding: 36px 20px;
+  background: radial-gradient(ellipse at 50% 0, #fff7ea, #fff 70%);
+
+  h1 {
+    font-size: 22px;
+    font-weight: 650;
+  }
+  p {
+    margin-top: 8px;
+    color: var(--text);
+  }
+  .fileActions {
+    margin-top: 24px;
+  }
+  :global(.ant-spin) {
+    margin-bottom: 20px;
+  }
+}
+
+.fileActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.symbol {
+  display: grid;
+  place-items: center;
+  width: 76px;
+  height: 76px;
+  margin-bottom: 20px;
+  border: 1px solid #ffdfc2;
+  border-radius: 23px;
+  background: linear-gradient(#fff3df, #ffe7d3);
+  color: var(--brand);
+
+  svg {
+    stroke-width: 1.5;
+  }
+}
+
+.editor {
+  .header,
+  .footer,
+  .file {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .header,
+  .footer {
+    padding: 20px 24px;
+  }
+  .header {
+    flex-wrap: wrap;
+    justify-content: space-between;
+  }
+  p {
+    color: var(--muted);
+    font-size: 13px;
+  }
+  .file {
+    min-width: 0;
+    h2 {
+      overflow-wrap: anywhere;
+    }
+    svg {
+      color: var(--brand);
+      background: var(--tint);
+      box-sizing: content-box;
+      padding: 10px;
+      border-radius: 12px;
+    }
+  }
+
+  /* Bot 较多时保留保存入口，避免修改后还要滚到文件末尾。 */
+  .footer {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    justify-content: flex-end;
+    border-top: 1px solid var(--line);
+    background: var(--panel);
+    border-radius: 0 0 var(--radius) var(--radius);
+
+    p {
+      margin-right: auto;
+    }
+    p[data-type='error'] {
+      color: #b93824;
+    }
+    p[data-type='success'] {
+      color: #28775c;
+    }
+  }
+}
+
+@media (max-width: 740px) {
+  .editor {
+    .header,
+    .footer {
+      padding: 16px;
+      gap: 9px;
+    }
+    .footer {
+      flex-wrap: wrap;
+    }
+    .footer p {
+      width: 100%;
+    }
+    .file {
+      gap: 8px;
+    }
+    .file svg {
+      padding: 7px;
+    }
+    h2 {
+      font-size: 15px;
+    }
+  }
+  .start {
+    min-height: 370px;
+  }
+}

@@ -10,6 +10,7 @@ import { motion, useReducedMotion } from 'motion/react';
 
 import styles from '../../index.less';
 import type { RightProps } from './types';
+import { BOT_CONFIG_PATH } from '../../../../config/routes';
 
 /**
  * 给当前路由传递工作区快照，加载失败时保留设置入口。
@@ -23,9 +24,25 @@ const Right: React.FC<RightProps> = ({ context, openSettings }) => {
   const { error } = context.workspace;
 
   return (
-    <motion.div key={pathname} className={styles.content}
-      initial={reducedMotion ? false : { opacity: 0.6, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.16 }}>
-      {error && <Alert type="warning" message={error} action={<button type="button" className="link" onClick={openSettings}>设置</button>} />}
+    <motion.div
+      key={pathname}
+      className={styles.content}
+      initial={reducedMotion ? false : { opacity: 0.6, y: 4 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.16 }}
+    >
+      {/* Bot 配置只展示所选文件的错误，避免与看板快照的读取失败混淆。 */}
+      {pathname !== BOT_CONFIG_PATH && error && (
+        <Alert
+          type="warning"
+          message={error}
+          action={
+            <button type="button" className="link" onClick={openSettings}>
+              设置
+            </button>
+          }
+        />
+      )}
       <Outlet context={context} />
     </motion.div>
   );

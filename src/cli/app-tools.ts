@@ -18,19 +18,18 @@ export const CLAUDE_SCHEDULE_MANAGE_TOOL_NAME =
 
 function serverInvocation(): { command: string; args: string[] } {
   const runningFromTypeScript = import.meta.url.endsWith('.ts');
-  const server = fileURLToPath(new URL(
-    runningFromTypeScript
-      ? '../mcp/app-tools-server.ts'
-      : '../mcp/app-tools-server.js',
-    import.meta.url,
-  ));
+  const server = fileURLToPath(
+    new URL(
+      runningFromTypeScript ? '../mcp/app-tools-server.ts' : '../mcp/app-tools-server.js',
+      import.meta.url,
+    ),
+  );
   if (!runningFromTypeScript) {
     return { command: process.execPath, args: [server] };
   }
-  const tsxCli = fileURLToPath(
-    new URL('../../node_modules/tsx/dist/cli.mjs', import.meta.url),
-  );
-  return { command: process.execPath, args: [tsxCli, server] };
+  // 直接在 MCP 进程内加载 TypeScript，省去 tsx 启动进程及其 IPC 管道。
+  // 必须从 Agent OS 解析加载器，子进程的工作目录可能属于另一个项目。
+  return { command: process.execPath, args: ['--import', import.meta.resolve('tsx'), server] };
 }
 
 export function claudeAppToolArgs(): string[] {

@@ -43,6 +43,7 @@ export interface CliSessionSummary {
 
 export type CliEvent =
   | { type: 'turn_started' }
+  | { type: 'turn_completed' }
   | { type: 'session'; sessionId: string }
   | {
       type: 'tool_start';

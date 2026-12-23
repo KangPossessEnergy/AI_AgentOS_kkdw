@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type { CollaborationOrigin } from './collaboration.js';
+import type { Session } from './session-manager.js';
 
 const OptionSchema = z.object({
   id: z.string().regex(/^[a-z0-9_-]{1,32}$/),
@@ -42,18 +43,14 @@ export interface ClarificationAnswer {
   source: 'user' | 'agent';
 }
 
-export interface ClarificationFlow {
+export interface DeveloperContinuation {
+  flow: ClarificationFlow;
+  session: Session;
+  run: AbortController;
+}
+
+export interface ClarificationFlow extends CreateClarificationFlowOptions {
   token: string;
-  taskId: string;
-  botId: string;
-  sessionId: string;
-  ownerOpenId: string;
-  ownerUnionId?: string;
-  collaboration?: CollaborationOrigin;
-  originalMessageId: string;
-  cardMessageId?: string;
-  replyInThread: boolean;
-  request: ClarificationRequest;
   currentIndex: number;
   answers: ClarificationAnswer[];
 }
@@ -69,6 +66,22 @@ export interface CreateClarificationFlowOptions {
   cardMessageId?: string;
   replyInThread: boolean;
   request: ClarificationRequest;
+  // 仅在内存中绑定发起任务的会话和执行入口，不从卡片参数恢复身份或目录。
+  developerTask?: {
+    cliSessionId: string;
+    workspaceDir: string;
+    resume: (continuation: DeveloperContinuation) => Promise<void>;
+  };
+}
+
+export function matchesDeveloperSession(flow: ClarificationFlow, session?: Session): boolean {
+  return (
+    !!flow.developerTask &&
+    session?.id === flow.sessionId &&
+    session.botId === flow.botId &&
+    session.cliSessionId === flow.developerTask.cliSessionId &&
+    session.workspaceDir === flow.developerTask.workspaceDir
+  );
 }
 
 export function findClarificationRequest(
@@ -94,8 +107,8 @@ export function isClarificationOwner(
 }
 
 export function formatClarificationAnswers(flow: ClarificationFlow): string {
-  const lines = flow.answers.map(
-    (answer, index) => [
+  const lines = flow.answers.map((answer, index) =>
+    [
       `${index + 1}. ${answer.prompt}`,
       answer.source === 'agent'
         ? `Agent 采用推荐方案：${answer.answer}`
@@ -105,14 +118,13 @@ export function formatClarificationAnswers(flow: ClarificationFlow): string {
   return [
     '用户已经通过飞书卡片回答了上一轮需求澄清问题。',
     ...lines,
-    '请基于这些答案继续工作。如果仍有会实质影响方案的未决问题，再次调用 request_clarification；否则直接整理清晰、可验收的产品结论。',
+    flow.developerTask
+      ? '请按用户确认的内容继续原开发任务并验证结果。仍有关键歧义时再次调用 request_clarification。澄清回答不能替代高危操作审批。'
+      : '请基于这些答案继续工作。如果仍有会实质影响方案的未决问题，再次调用 request_clarification；否则直接整理清晰、可验收的产品结论。',
   ].join('\n\n');
 }
 
-export function formatClarificationMessage(
-  flow: ClarificationFlow,
-  message: string,
-): string {
+export function formatClarificationMessage(flow: ClarificationFlow, message: string): string {
   const confirmed = flow.answers.length
     ? formatClarificationAnswers(flow)
     : '此前还没有确认任何选项。';
@@ -122,8 +134,12 @@ export function formatClarificationMessage(
     confirmed,
     currentQuestion ? `上一张卡片正在询问：${currentQuestion.prompt}` : '',
     `用户的新消息：${message}`,
-    '请优先理解这条新消息对既有需求的修正。如果仍有关键歧义，重新调用 request_clarification；信息已经足够时，直接整理可验收的需求结论。',
-  ].filter(Boolean).join('\n\n');
+    flow.developerTask
+      ? '请按用户补充的信息继续原开发任务并验证结果。仍有关键歧义时再次调用 request_clarification。'
+      : '请优先理解这条新消息对既有需求的修正。如果仍有关键歧义，重新调用 request_clarification；信息已经足够时，直接整理可验收的需求结论。',
+  ]
+    .filter(Boolean)
+    .join('\n\n');
 }
 
 export class ClarificationFlowStore {

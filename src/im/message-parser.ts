@@ -49,7 +49,8 @@ export function extractResourceKeys(
   }
 
   if (messageType === 'post') {
-    const paragraphs: any[][] = parsed.content ?? [];
+    const post = parsed.zh_cn ?? parsed.en_us ?? parsed;
+    const paragraphs: any[][] = post.content ?? [];
     for (const el of paragraphs.flat()) {
       if (el.tag === 'img' && el.image_key) {
         resources.push({ type: 'image', key: el.image_key });

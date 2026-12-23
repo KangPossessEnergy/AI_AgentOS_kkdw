@@ -1,4 +1,6 @@
+import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import type { CliId } from '../cli/types.js';
 import { resolveWorkspacePath } from './workspace.js';
@@ -170,8 +172,36 @@ export async function loadBotConfigs(
   return (await loadAgentOsConfig(filePath, env, baseDirectory)).bots;
 }
 
+type PromptConfig = Pick<BotConfig, 'role' | 'skills' | 'systemPrompt'> & { id?: string };
+
+// 仅在本机有校验脚本时提供入口，纯 dist 部署仍可直接使用项目的验证命令。
+const checkScript = fileURLToPath(new URL('../../src/cli/verify-node.sh', import.meta.url));
+const nodeCheck =
+  process.platform !== 'win32' && existsSync(checkScript)
+    ? "sh '" + checkScript.replaceAll("'", "'\\''") + "'"
+    : '';
+
+// 验收由工作区里的开发代理执行，团队和独立入口使用同一套验证策略。
+export function developmentChecks(config: PromptConfig): string {
+  if (
+    config.id !== 'developer1' &&
+    config.id !== 'developer' &&
+    !config.skills.includes('implement-ticket')
+  )
+    return '';
+  return [
+    '开发时遵守项目门禁。合并独立的只读查询，复用本轮未变的结果。先核对受影响的断言、定位器和共享组件。失败时先局部复现并合并同因修复，仅构建输入与环境完全不变时复用本轮构建。',
+    '同一套测试只运行一份，等待原进程返回，避免轮询日志。逐项保留原始退出码，禁止用 head、tail 的状态替代。交付前在最终版本完整执行要求的验证与评审，任何未通过项须如实报告。',
+    nodeCheck
+      ? `直接运行 Node 浏览器回归脚本时，用 ${nodeCheck} 脚本路径 [原参数] 防止重复启动。锁冲突表示未执行，等待原进程并核对版本后再决定是否重跑。`
+      : '',
+  ]
+    .filter(Boolean)
+    .join('\n');
+}
+
 export function buildBotPrompt(
-  config: Pick<BotConfig, 'role' | 'skills' | 'systemPrompt'>,
+  config: PromptConfig,
   prompt: string,
   teamContext = '',
   defaultProductDeliveryMode: ProductDeliveryMode = 'lark-doc',
@@ -197,7 +227,7 @@ export function buildBotPrompt(
   ].join('\n');
   const sections = [
     `你的角色：${config.role}`,
-    config.systemPrompt.trim(),
+    config.systemPrompt.trim() === config.role.trim() ? '' : config.systemPrompt.trim(),
     teamContext.trim(),
     productDeliveryPolicy,
     config.skills.length > 0
@@ -209,6 +239,7 @@ export function buildBotPrompt(
           `本次任务必须执行的项目 Skill：${config.skills.map((skill) => `$${skill}`).join('、')}`,
         ].join('\n')
       : '',
+    developmentChecks(config),
     feishuOutputPolicy,
     `当前任务：${prompt}`,
   ];

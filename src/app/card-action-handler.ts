@@ -7,12 +7,13 @@ import {
   buildProductSpecApprovedCard,
   buildProductSpecExpiredCard,
   buildResumeCard,
+  buildSessionNoticeCard,
 } from '../im/card.js';
 import type {
   BotConfig,
   ProductDeliveryMode,
 } from '../core/bot-registry.js';
-import { isClarificationOwner } from '../core/clarification.js';
+import { isClarificationOwner, matchesDeveloperSession } from '../core/clarification.js';
 import { isProductSpecOwner } from '../core/product-spec.js';
 import type { ApprovalFlow } from '../core/approval.js';
 import { requestTaskAbort } from '../core/task-abort.js';
@@ -20,6 +21,7 @@ import { getCliAdapter } from '../cli/registry.js';
 import { listNativeCliSessions } from '../cli/native-sessions.js';
 import { continueClarificationFlow } from './clarification-runner.js';
 import { continueApprovalFlow } from './approval-runner.js';
+import { markSessionIdle } from './session-view.js';
 import type { CollaborationService } from './collaboration-service.js';
 import type { AppRuntime } from './runtime.js';
 
@@ -164,6 +166,22 @@ export function createCardActionHandler(options: {
         return { toast: { type: 'warning', content: '只有任务发起人可以回答。' } };
       }
 
+      const developer = flow.developerTask;
+      const previousIndex = flow.currentIndex;
+      if (developer) {
+        const session = runtime.sessions.get(flow.sessionId);
+        if (
+          action.messageId !== flow.cardMessageId ||
+          !matchesDeveloperSession(flow, session)
+        ) {
+          return { toast: { type: 'error', content: '原开发会话已经变更，请重新提问。' } };
+        }
+        // 在记录答案前检查，避免忙碌时消耗最后一次选择。
+        if (session?.status !== 'idle') {
+          return { toast: { type: 'warning', content: '原会话暂不可用，请稍后重试。' } };
+        }
+      }
+
       const question = flow.request.questions[flow.currentIndex];
       if (!question || question.id !== questionId) {
         return { toast: { type: 'warning', content: '问题已经更新，请按当前卡片作答。' } };
@@ -228,13 +246,33 @@ export function createCardActionHandler(options: {
       }
 
       try {
-        await runtime.sessions.transition(session.id, 'active');
+        const active = await runtime.sessions.transition(session.id, 'active');
         const run = new AbortController();
         runtime.activeRuns.set(session.id, {
           controller: run,
           ownerOpenId: answered.flow.ownerOpenId,
         });
         runtime.clarificationFlows.delete(flowToken);
+        if (developer) {
+          void developer.resume({ flow, session: active, run }).catch(async () => {
+            console.error('[澄清] 开发任务恢复失败，会话', session.id);
+            if (runtime.activeRuns.get(session.id)?.controller !== run) return;
+            runtime.activeRuns.delete(session.id);
+            await markSessionIdle(runtime.sessions, session.id).catch(() => {
+              console.error('[澄清] 无法重置会话', session.id);
+            });
+          });
+          return {
+            toast: { type: 'success', content: '答案已收到。' },
+            card: {
+              type: 'raw',
+              data: buildSessionNoticeCard({
+                title: '已收到开发任务补充',
+                detail: '正在继续原任务，请查看新的任务卡片。',
+              }),
+            },
+          };
+        }
         queueMicrotask(() => {
           void continueClarificationFlow({
             runtime,
@@ -255,6 +293,10 @@ export function createCardActionHandler(options: {
           },
         };
       } catch (error) {
+        if (developer && runtime.clarificationFlows.get(flowToken) === flow) {
+          flow.answers.length = previousIndex;
+          flow.currentIndex = previousIndex;
+        }
         return { toast: { type: 'error', content: (error as Error).message } };
       }
     }

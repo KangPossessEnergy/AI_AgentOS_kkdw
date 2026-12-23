@@ -1251,11 +1251,11 @@ export function splitLongText(text: string, maxLength = 4_000): string[] {
 
 type UpdateCard = (card: CardJson) => Promise<void>;
 
-/** 一秒窗口内无论 push 多少次，只提交最新的一张卡片。 */
+/** 每张卡最多一个在途请求，等待期间只保留最新进度。 */
 export class ThrottledCardUpdater {
   private pendingCard: CardJson | undefined;
   private timer: ReturnType<typeof setTimeout> | undefined;
-  private updateChain: Promise<void> = Promise.resolve();
+  private inFlight: Promise<void> | undefined;
   private closed = false;
 
   constructor(
@@ -1265,17 +1265,19 @@ export class ThrottledCardUpdater {
 
   push(card: CardJson): void {
     if (this.closed) return;
+    // 第一个待发快照开启窗口。窗口到期但仍在等回执时，新进度只替换快照。
+    if (!this.pendingCard) {
+      this.timer = setTimeout(() => {
+        this.timer = undefined;
+        this.flushPending();
+      }, this.intervalMs);
+    }
     this.pendingCard = card;
-    this.schedule();
   }
 
   async finish(finalCard: CardJson): Promise<void> {
     if (this.closed) return;
-    this.closed = true;
-    if (this.timer) clearTimeout(this.timer);
-    this.timer = undefined;
-    this.pendingCard = undefined;
-    await this.updateChain.catch(() => undefined);
+    await this.cancel();
     await this.updateCard(finalCard);
   }
 
@@ -1285,26 +1287,25 @@ export class ThrottledCardUpdater {
     if (this.timer) clearTimeout(this.timer);
     this.timer = undefined;
     this.pendingCard = undefined;
-    await this.updateChain.catch(() => undefined);
-  }
-
-  private schedule(): void {
-    if (this.timer) return;
-    this.timer = setTimeout(() => {
-      this.timer = undefined;
-      this.flushPending();
-    }, this.intervalMs);
+    await this.inFlight;
   }
 
   private flushPending(): void {
     const card = this.pendingCard;
+    if (!card || this.timer || this.inFlight || this.closed) return;
     this.pendingCard = undefined;
-    if (!card || this.closed) return;
 
-    this.updateChain = this.updateChain
-      .then(() => this.updateCard(card))
+    this.inFlight = Promise.resolve()
+      .then(() => {
+        if (!this.closed) return this.updateCard(card);
+      })
+      .catch(() => {
+        // 失败的中间快照会被后续状态取代。终态失败由 finish 的调用方处理。
+        console.warn('[卡片] 本次进度更新失败');
+      })
       .finally(() => {
-        if (this.pendingCard && !this.closed) this.schedule();
+        this.inFlight = undefined;
+        this.flushPending();
       });
   }
 }

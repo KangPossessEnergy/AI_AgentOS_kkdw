@@ -5,7 +5,7 @@ import { CodexAdapter } from '../cli/codex-adapter.js';
 import { runCli } from '../cli/runner.js';
 import type { CliPromptInput } from '../cli/types.js';
 import type { ActivityTrace, BotActivity } from '../core/bot-activity.js';
-import type { BotConfig } from '../core/bot-registry.js';
+import { developmentChecks, type BotConfig } from '../core/bot-registry.js';
 import { parseCommand, parseCliRequest } from '../core/command-parser.js';
 import type { Session, SessionManager } from '../core/session-manager.js';
 import {
@@ -105,7 +105,12 @@ async function runTask(
     phase = 'execution';
     trace?.started();
     const promptPrefix =
-      [config.role, config.systemPrompt, '请在当前工作区内处理任务，用中文简明答复。']
+      [
+        config.role,
+        config.systemPrompt.trim() === config.role.trim() ? '' : config.systemPrompt,
+        developmentChecks(config),
+        '请在当前工作区内处理任务，用中文简明答复。',
+      ]
         .filter(Boolean)
         .join('\n\n') + '\n\n';
     const result = await execute({

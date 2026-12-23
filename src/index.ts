@@ -33,7 +33,11 @@ import type { ActiveRun } from './core/task-abort.js';
 import {
   ClarificationFlowStore,
   findClarificationRequest,
+  formatClarificationAnswers,
   formatClarificationMessage,
+  isClarificationOwner,
+  matchesDeveloperSession,
+  type DeveloperContinuation,
 } from './core/clarification.js';
 import type { ProductSpecRequest } from './core/product-spec.js';
 import { JsonProductSpecFlowStore } from './core/product-spec-store.js';
@@ -191,8 +195,10 @@ async function startConfiguredBot(
           comment,
         )
       : undefined,
-    onMessage: async (msg, bot) => {
-      const resolved = resolveMentions(msg.text, msg.mentions);
+    onMessage: async function onMessage(msg, bot, resume?: DeveloperContinuation) {
+      const resolved = resume
+        ? formatClarificationAnswers(resume.flow)
+        : resolveMentions(msg.text, msg.mentions);
       const taskId = topicTaskId(msg);
       let senderRuntime: BotRuntime | undefined;
       let collaboration: CollaborationMessage | undefined;
@@ -243,8 +249,9 @@ async function startConfiguredBot(
       const ownerUnionId = collaboration?.ownerUnionId
         ?? (botSender ? undefined : msg.senderUnionId);
       const hasThread = !!msg.threadId || !!msg.rootId;
-      const command = parseCommand(resolved);
-      const cliRequest = parseCliRequest(resolved);
+      // 卡片答案仅作为本轮输入，不再解析原消息中的命令或重复下载附件。
+      const command = resume ? undefined : parseCommand(resolved);
+      const cliRequest = resume ? undefined : parseCliRequest(resolved);
       if (cliRequest && !cliRequest.prompt) {
         await bot.reply(
           msg.messageId,
@@ -253,20 +260,35 @@ async function startConfiguredBot(
         );
         return;
       }
-      const pendingClarification =
-        msg.senderType !== 'app'
-        && msg.senderType !== 'bot'
-        && !command
+      let pendingClarification =
+        !resume && !botSender && !command
           ? clarificationFlows.findForTask(taskId, config.id)
           : undefined;
-      const resolvedSession = await sessions.resolve(
-        msg,
-        cliRequest?.cliId ?? config.defaultCliId,
-        config.id,
-        collaboration?.workspaceDir ?? config.workspaceDir,
-      );
+      const resolvedSession = resume
+        ? { session: resume.session, isNew: false }
+        : await sessions.resolve(
+            msg,
+            cliRequest?.cliId ?? config.defaultCliId,
+            config.id,
+            collaboration?.workspaceDir ?? config.workspaceDir,
+          );
       let { session } = resolvedSession;
       const { isNew } = resolvedSession;
+      if (pendingClarification?.developerTask) {
+        if (pendingClarification.originalMessageId === msg.messageId) return;
+        if (!matchesDeveloperSession(pendingClarification, session)) {
+          clarificationFlows.delete(pendingClarification.token);
+          pendingClarification = undefined;
+        } else if (
+          !isClarificationOwner(pendingClarification, {
+            operatorOpenId: msg.senderOpenId,
+            operatorUnionId: msg.senderUnionId,
+          })
+        ) {
+          await bot.reply(msg.messageId, '只有任务发起人可以补充本次开发需求。', hasThread);
+          return;
+        }
+      }
       if (command && isNew && session.status === 'creating') {
         session = await sessions.transition(session.id, 'idle');
       }
@@ -287,12 +309,6 @@ async function startConfiguredBot(
           '请使用 schedule_manage 工具，action=add 创建：targetBotId 选择团队中合适的成员，prompt 保留完整需求，rule 根据需求选择合适的调度规则。',
         ].join('\n\n');
       }
-      const prompt = buildBotPrompt(
-        config,
-        taskText,
-        teamRegistry.contextFor(config.id),
-        agentOsConfig.defaultProductDeliveryMode,
-      );
       const taskCardTitle = isCompacting
         ? '整理上下文'
         : cliAdapter.displayName;
@@ -300,7 +316,7 @@ async function startConfiguredBot(
         `[收到] chat=${msg.chatId} threadId=${msg.threadId} rootId=${msg.rootId} sender=${msg.senderOpenId}`,
       );
       console.log(`  原文: ${msg.text}`);
-      console.log(`  还原: ${resolved}`);
+      if (!resume) console.log(`  还原: ${resolved}`);
       console.log(
         `  mentions: ${msg.mentions.map((m) => `${m.key}=${m.name}(${m.openId})`).join(', ') || '(无)'}`,
       );
@@ -308,19 +324,21 @@ async function startConfiguredBot(
         `  [会话] ${isNew ? '新建' : '复用'} id=${session.id} status=${session.status}`,
       );
 
-      const commandOutcome = await handleSessionCommand({
-        runtime,
-        scheduler,
-        config,
-        msg,
-        bot,
-        session,
-        cliAdapter,
-        command,
-        cliRequest,
-        isNew,
-        hasThread,
-      });
+      const commandOutcome = resume
+        ? 'continue'
+        : await handleSessionCommand({
+            runtime,
+            scheduler,
+            config,
+            msg,
+            bot,
+            session,
+            cliAdapter,
+            command,
+            cliRequest,
+            isNew,
+            hasThread,
+          });
       if (commandOutcome === 'handled') return;
 
       if (session.status === 'closed') {
@@ -339,7 +357,7 @@ async function startConfiguredBot(
         );
         return;
       }
-      if (session.status === 'active') {
+      if (!resume && session.status === 'active') {
         await bot.reply(
           msg.messageId,
           '当前会话还在执行，请等任务结束后再追问。',
@@ -348,6 +366,34 @@ async function startConfiguredBot(
         return;
       }
 
+      if (
+        collaboration &&
+        session.workspaceDir !== collaboration.workspaceDir
+      ) {
+        await ensureWorkspaceDirectory(collaboration.workspaceDir);
+        session = await sessions.setWorkspaceDir(
+          session.id,
+          collaboration.workspaceDir,
+        );
+      }
+
+      if (pendingClarification?.developerTask) {
+        const current = sessions.get(session.id);
+        if (
+          clarificationFlows.get(pendingClarification.token) !== pendingClarification ||
+          current?.status !== 'idle' ||
+          !matchesDeveloperSession(pendingClarification, current)
+        )
+          return;
+      }
+      // 先占用会话，再等待旧卡更新，卡片和文字同时作答也只能恢复一次。
+      if (!resume) await sessions.transition(session.id, 'active');
+      const run = resume?.run ?? new AbortController();
+      const activeRun: ActiveRun = {
+        controller: run,
+        ownerOpenId,
+      };
+      activeRuns.set(session.id, activeRun);
       if (pendingClarification) {
         clarificationFlows.delete(pendingClarification.token);
         if (pendingClarification.cardMessageId) {
@@ -365,28 +411,12 @@ async function startConfiguredBot(
         }
       }
 
-      if (
-        collaboration &&
-        session.workspaceDir !== collaboration.workspaceDir
-      ) {
-        await ensureWorkspaceDirectory(collaboration.workspaceDir);
-        session = await sessions.setWorkspaceDir(
-          session.id,
-          collaboration.workspaceDir,
-        );
-      }
-
-      await sessions.transition(session.id, 'active');
-      const run = new AbortController();
-      const activeRun: ActiveRun = {
-        controller: run,
-        ownerOpenId,
-      };
-      activeRuns.set(session.id, activeRun);
-
-      // 图片/文件下载
-      const resources = extractResourceKeys(msg.messageType, msg.rawContent);
+      // 工作区与机器人不在同一目录。只提供本条消息已下载的附件，不让开发者猜测目录或扫描历史文件。
+      const resources = resume ? [] : extractResourceKeys(msg.messageType, msg.rawContent);
+      const downloads = new Map<string, string>();
       for (const res of resources) {
+        const key = res.type + ':' + res.key;
+        if (downloads.has(key)) continue;
         try {
           const savePath = await bot.downloadResource(
             msg.messageId,
@@ -395,11 +425,22 @@ async function startConfiguredBot(
             join('data', 'downloads'),
             res.fileName,
           );
+          downloads.set(key, resolve(savePath));
           console.log(`  [下载] ${res.type} → ${savePath}`);
         } catch (e) {
           console.error(`  [下载失败] ${res.key}:`, (e as Error).message);
         }
       }
+      if (resources.length && config.id === 'developer1' && !botSender) {
+        const files = resources.map(({ type, key }) => downloads.get(type + ':' + key) ?? null);
+        taskText += `\n\n本条消息的附件按原顺序排列，null 表示下载失败。按需读取，勿猜测或搜索其他附件。\n${JSON.stringify(files)}`;
+      }
+      const prompt = buildBotPrompt(
+        config,
+        taskText,
+        teamRegistry.contextFor(config.id),
+        agentOsConfig.defaultProductDeliveryMode,
+      );
 
       // 先回复一张卡片，让用户知道任务已经进入执行队列。
       let cardId: string | undefined;
@@ -507,10 +548,25 @@ async function startConfiguredBot(
           if (!isCompacting && result.stats?.contextWindowTokens) {
             contextWindows.set(session.id, result.stats.contextWindowTokens);
           }
-          const clarificationRequest = !isCompacting
-            && config.skills.includes('grill-me')
-            ? findClarificationRequest(result.toolCalls)
-            : undefined;
+          const developer =
+            config.id === 'developer1' &&
+            msg.senderType === 'user' &&
+            !!ownerOpenId &&
+            !command &&
+            !config.skills.includes('grill-me') &&
+            !result.toolCalls?.some((call) => call.toolName === 'request_approval');
+          const clarificationRequest =
+            !isCompacting && (developer || config.skills.includes('grill-me'))
+              ? findClarificationRequest(result.toolCalls)
+              : undefined;
+          const cliSessionId = result.sessionId ?? session.cliSessionId;
+          if (
+            developer &&
+            result.toolCalls?.some((call) => call.toolName === 'request_clarification') &&
+            (!clarificationRequest || !cliSessionId)
+          ) {
+            throw new Error('澄清问题或开发会话不完整，请重新提问。');
+          }
           if (clarificationRequest) {
             const flow = clarificationFlows.create({
               taskId,
@@ -518,19 +574,31 @@ async function startConfiguredBot(
               sessionId: session.id,
               ownerOpenId,
               ownerUnionId,
-              collaboration: collaboration
-                ? collaborationOrigin(collaboration)
-                : undefined,
+              collaboration: collaboration ? collaborationOrigin(collaboration) : undefined,
               originalMessageId: msg.messageId,
               cardMessageId: cardId,
               replyInThread: hasThread,
               request: clarificationRequest,
+              developerTask:
+                developer && cliSessionId
+                  ? {
+                      cliSessionId,
+                      workspaceDir: session.workspaceDir,
+                      resume:
+                        resume?.flow.developerTask?.resume ?? ((next) => onMessage(msg, bot, next)),
+                    }
+                  : undefined,
             });
             if (activeRuns.get(session.id)?.controller === run) {
               activeRuns.delete(session.id);
             }
             await markSessionIdle(sessions, session.id);
-            await cardUpdater.finish(buildClarificationCard({ flow }));
+            try {
+              await cardUpdater.finish(buildClarificationCard({ flow }));
+            } catch (error) {
+              if (flow.developerTask) clarificationFlows.delete(flow.token);
+              throw error;
+            }
             await sendResultNotification({
               bot,
               replyToMessageId: msg.messageId,
@@ -875,9 +943,9 @@ async function startConfiguredBot(
         })
         .finally(async () => {
           clearInterval(progressHeartbeat);
-          if (activeRuns.get(session.id)?.controller === run) {
-            activeRuns.delete(session.id);
-          }
+          // 澄清卡发布后可能立即开始下一轮，旧任务不能把新会话重置为空闲。
+          if (activeRuns.get(session.id)?.controller !== run) return;
+          activeRuns.delete(session.id);
           try {
             await markSessionIdle(sessions, session.id);
           } catch (error) {

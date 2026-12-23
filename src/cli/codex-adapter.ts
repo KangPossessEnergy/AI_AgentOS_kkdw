@@ -158,8 +158,9 @@ export class CodexAdapter implements CliAdapter {
     }
     if (event.type === 'turn.completed') {
       const stats = parseStats(event.usage);
-      if (!stats) return [];
-      return [{ type: 'result', answer: '', stats }];
+      const events: CliEvent[] = [{ type: 'turn_completed' }];
+      if (stats) events.push({ type: 'result', answer: '', stats });
+      return events;
     }
     if (!isRecord(event.item)) return [];
     const item = event.item;

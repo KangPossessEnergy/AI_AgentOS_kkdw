@@ -45,6 +45,7 @@ export function runCli(options: RunCliOptions): Promise<CliRunResult> {
 
   return new Promise((resolve, reject) => {
     // 固定用 `['pipe','pipe','pipe']`，让 stdin 始终可写（spawnCli 返回类型按字面量收窄）。
+    const startedAt = performance.now();
     const child = spawnCli(adapter.command, args, {
       cwd,
       signal,
@@ -58,8 +59,20 @@ export function runCli(options: RunCliOptions): Promise<CliRunResult> {
     }
     // spawn 的 signal 选项只杀直接子进程（cmd 外壳），Windows 下 claude.exe/codex.exe 会变孤儿；
     // 额外监听 abort 用 killCli 连进程树一起清。
-    signal?.addEventListener('abort', () => killCli(child), { once: true });
+    const abort = () => killCli(child);
+    signal?.addEventListener('abort', abort, { once: true });
     const lines = createInterface({ input: child.stdout });
+    // 以同一进程的单调时钟区分模型执行、退出和管道关闭，日志不含会话或命令内容。
+    const elapsed = () => Math.round(performance.now() - startedAt);
+    const timings: Record<string, number> = {};
+    if (adapter.id === 'codex') {
+      child.once('exit', () => {
+        timings.exit = elapsed();
+      });
+      lines.once('close', () => {
+        timings.stdoutEnd = elapsed();
+      });
+    }
     let observedSessionId = sessionId;
     let observedAnswer: string | undefined;
     let observedStats: CliRunResult['stats'];
@@ -76,7 +89,10 @@ export function runCli(options: RunCliOptions): Promise<CliRunResult> {
       killCli(child);
     }, timeoutMs);
 
-    const finish = () => clearTimeout(timer);
+    const finish = () => {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', abort);
+    };
     const fail = (error: Error) => {
       if (settled) return;
       settled = true;
@@ -86,6 +102,12 @@ export function runCli(options: RunCliOptions): Promise<CliRunResult> {
 
     lines.on('line', (line) => {
       for (const event of adapter.parseEvents(line)) {
+        if (adapter.id === 'codex') {
+          if (event.type === 'turn_started') timings.turnStart = elapsed();
+          if (event.type === 'turn_completed') timings.turnEnd = elapsed();
+          if (event.type === 'result' && event.answer) timings.lastText = elapsed();
+          if (event.type === 'tool_start') timings.firstTool ??= elapsed();
+        }
         onEvent?.(event);
         if ('sessionId' in event && event.sessionId) {
           observedSessionId = event.sessionId;
@@ -139,6 +161,12 @@ export function runCli(options: RunCliOptions): Promise<CliRunResult> {
       fail(error);
     });
     child.once('close', (code) => {
+      if (adapter.id === 'codex') {
+        console.log(
+          '[Codex 耗时/ms]',
+          JSON.stringify({ pid: child.pid, ...timings, close: elapsed(), code }),
+        );
+      }
       if (settled) return;
       if (stoppedByToolCall) {
         settled = true;
